@@ -6,7 +6,8 @@ export type ConsumerScreen =
   | 'Details' 
   | 'Cart' 
   | 'Checkout' 
-  | 'TrackOrder';
+  | 'TrackOrder'
+  | 'Discover';
 
 interface NavigationContextType {
   currentScreen: ConsumerScreen;

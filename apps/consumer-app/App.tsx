@@ -10,6 +10,7 @@ import { DetailsScreen } from './src/features/details/DetailsScreen';
 import { CartScreen } from './src/features/cart/CartScreen';
 import { CheckoutScreen } from './src/features/checkout/CheckoutScreen';
 import { TrackOrderScreen } from './src/features/orders/TrackOrderScreen';
+import { DiscoverScreen } from './src/features/explore/DiscoverScreen';
 
 const AppContent: React.FC = () => {
   const { currentScreen } = useAppNavigation();
@@ -29,6 +30,8 @@ const AppContent: React.FC = () => {
         return <CheckoutScreen />;
       case 'TrackOrder':
         return <TrackOrderScreen />;
+      case 'Discover':
+        return <DiscoverScreen />;
       default:
         return <AuthScreen />;
     }

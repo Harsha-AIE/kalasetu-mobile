@@ -17,8 +17,10 @@ export interface Artwork {
   status: 'live' | 'draft' | 'edit_required';
   image: string;
   description: string;
-  category: 'Traditional' | 'Contemporary' | 'Folk Art' | 'Digital Art';
+  category: string;
   viewsDaily?: number;
+  rating?: number;
+  sales?: number;
   authentic: boolean;
   inStock: boolean;
 }

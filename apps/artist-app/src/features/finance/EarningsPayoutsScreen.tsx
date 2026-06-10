@@ -4,14 +4,15 @@ import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
 import { Badge } from '../../components/Badge';
-import { useFinanceStore } from '../../store';
+import { useFinanceStore, usePortfolioStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 type HistoryTab = 'Earnings' | 'PayoutHistory';
 
 export const EarningsPayoutsScreen: React.FC = () => {
   const { goBack, navigate } = useAppNavigation();
-  const { balance, transactions, withdrawFunds } = useFinanceStore();
+  const { balance, pendingBalance, transactions, withdrawFunds } = useFinanceStore();
+  const { stats } = usePortfolioStore();
   const [activeTab, setActiveTab] = useState<HistoryTab>('Earnings');
   const [loading, setLoading] = useState(false);
 
@@ -21,17 +22,17 @@ export const EarningsPayoutsScreen: React.FC = () => {
       return;
     }
 
-    Alert.alert('Withdraw Funds', `Transfer full balance of ₹${balance.toLocaleString('en-IN')} directly to your registered bank account?`, [
+    Alert.alert('Withdraw Funds', `Transfer full available balance of ₹${balance.toLocaleString('en-IN')} directly to your registered bank account?`, [
       { text: 'Cancel', style: 'cancel' },
       { 
-        text: 'Proceed', 
+        text: 'Proceed Transfer', 
         onPress: () => {
           setLoading(true);
           setTimeout(() => {
             const success = withdrawFunds();
             setLoading(false);
             if (success) {
-              Alert.alert('Transfer Initiated', 'Payout transfer of funds has been initiated successfully! Funds will reflect in your account in 24-48 hours.');
+              Alert.alert('Transfer Initiated', 'Payout transfer of funds has been initiated successfully! Funds will reflect in your account on the next Monday cycle.');
             }
           }, 1500);
         } 
@@ -53,24 +54,52 @@ export const EarningsPayoutsScreen: React.FC = () => {
       </SafeAreaView>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* Ledger Card */}
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceSubtitle}>AVAILABLE BALANCE</Text>
-          <Text style={styles.balanceTitle}>₹{balance.toLocaleString('en-IN')}</Text>
-          <Text style={styles.payoutSchedule}>Next scheduled payout: Oct 28, 2023</Text>
+        {/* Ledger Summary Cards */}
+        <View style={styles.balanceContainer}>
+          {/* Total Earnings Card */}
+          <View style={styles.summaryCard}>
+            <Text style={styles.summarySubtitle}>LIFETIME EARNINGS</Text>
+            <Text style={styles.summaryTitle}>₹{stats.earnings.toLocaleString('en-IN')}</Text>
+          </View>
 
-          <TouchableOpacity 
-            style={[styles.withdrawBtn, balance <= 0 && styles.withdrawBtnDisabled]} 
-            onPress={handleWithdrawal}
-            disabled={balance <= 0 || loading}
-            activeOpacity={0.8}
-          >
-            {loading ? (
-              <ActivityIndicator color={Colors.white} size="small" />
-            ) : (
-              <Text style={styles.withdrawBtnText}>💵 Withdraw Funds</Text>
-            )}
-          </TouchableOpacity>
+          {/* Pending Payouts Card */}
+          <View style={[styles.summaryCard, { marginTop: Spacing.md, borderColor: '#FEF4E8', backgroundColor: Colors.primaryLight }]}>
+            <Text style={[styles.summarySubtitle, { color: Colors.primary }]}>PENDING PAYMENTS</Text>
+            <Text style={[styles.summaryTitle, { color: Colors.secondary }]}>₹{pendingBalance.toLocaleString('en-IN')}</Text>
+            <Text style={styles.payoutHelperText}>
+              • Scheduled payout: Next Monday
+            </Text>
+          </View>
+        </View>
+
+        {/* Payout Policy Banner */}
+        <View style={styles.policyCard}>
+          <Text style={styles.policyTitle}>📅 Payout Schedule Policy</Text>
+          <Text style={styles.policyText}>
+            Payments are calculated based on delivered orders. Funds are credited directly to your bank account every week on Monday (7 days after the buyer approves the delivery).
+          </Text>
+        </View>
+
+        {/* Available Withdrawal Card */}
+        <View style={styles.withdrawCard}>
+          <View style={styles.withdrawHeader}>
+            <View>
+              <Text style={styles.withdrawLabel}>AVAILABLE FOR WITHDRAWAL</Text>
+              <Text style={styles.withdrawValue}>₹{balance.toLocaleString('en-IN')}</Text>
+            </View>
+            <TouchableOpacity 
+              style={[styles.withdrawBtn, balance <= 0 && styles.withdrawBtnDisabled]} 
+              onPress={handleWithdrawal}
+              disabled={balance <= 0 || loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator color={Colors.white} size="small" />
+              ) : (
+                <Text style={styles.withdrawBtnText}>Transfer to Bank</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Tabs */}
@@ -80,7 +109,7 @@ export const EarningsPayoutsScreen: React.FC = () => {
             onPress={() => setActiveTab('Earnings')}
             activeOpacity={0.8}
           >
-            <Text style={[styles.tabText, activeTab === 'Earnings' && styles.activeTabText]}>Earnings</Text>
+            <Text style={[styles.tabText, activeTab === 'Earnings' && styles.activeTabText]}>Recent Sales</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.tab, activeTab === 'PayoutHistory' && styles.activeTab]}
@@ -98,41 +127,41 @@ export const EarningsPayoutsScreen: React.FC = () => {
             <Text style={styles.listHeading}>Recent Sales Logs</Text>
             
             <View style={styles.ledgerRow}>
-              <Text style={styles.ledgerBullet}>🔱</Text>
+              <Text style={styles.ledgerBullet}>🎨</Text>
               <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Floral Madhubani Canvas</Text>
-                <Text style={styles.ledgerDate}>Sold on Oct 18, 2023</Text>
-                <Text style={styles.commissionText}>1.5% KalaSetu commission deducted</Text>
+                <Text style={styles.ledgerTitle}>Tree of Life (Madhubani)</Text>
+                <Text style={styles.ledgerDate}>Sold to Arjun Sharma on Oct 24, 2023</Text>
+                <Text style={styles.commissionText}>Price Breakdown: ₹14,285 Base + ₹715 (5% GST)</Text>
               </View>
               <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹8,400</Text>
-                <Text style={styles.netLabel}>Net Earning</Text>
-              </View>
-            </View>
-
-            <View style={styles.ledgerRow}>
-              <Text style={styles.ledgerBullet}>🦚</Text>
-              <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Harvest Festival Warli</Text>
-                <Text style={styles.ledgerDate}>Sold on Oct 15, 2023</Text>
-                <Text style={styles.commissionText}>1.5% commission deducted</Text>
-              </View>
-              <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹4,250</Text>
-                <Text style={styles.netLabel}>Net Earning</Text>
+                <Text style={styles.earningsAmount}>+ ₹15,000</Text>
+                <Text style={styles.netLabel}>Total Selling Price</Text>
               </View>
             </View>
 
             <View style={styles.ledgerRow}>
               <Text style={styles.ledgerBullet}>🕉️</Text>
               <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Lord Jagannath Pattachitra</Text>
-                <Text style={styles.ledgerDate}>Sold on Oct 12, 2023</Text>
-                <Text style={styles.commissionText}>1.5% commission deducted</Text>
+                <Text style={styles.ledgerTitle}>Eternal Mandala</Text>
+                <Text style={styles.ledgerDate}>Sold to Vikram Singh on Oct 24, 2023</Text>
+                <Text style={styles.commissionText}>Price Breakdown: ₹11,428 Base + ₹572 (5% GST)</Text>
               </View>
               <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹12,750</Text>
-                <Text style={styles.netLabel}>Net Earning</Text>
+                <Text style={styles.earningsAmount}>+ ₹12,000</Text>
+                <Text style={styles.netLabel}>Total Selling Price</Text>
+              </View>
+            </View>
+
+            <View style={styles.ledgerRow}>
+              <Text style={styles.ledgerBullet}>🦚</Text>
+              <View style={styles.ledgerDetails}>
+                <Text style={styles.ledgerTitle}>Gulmohar Bloom Print</Text>
+                <Text style={styles.ledgerDate}>Sold to Priya Iyer on Oct 22, 2023</Text>
+                <Text style={styles.commissionText}>Price Breakdown: ₹8,095 Base + ₹405 (5% GST)</Text>
+              </View>
+              <View style={styles.ledgerRight}>
+                <Text style={styles.earningsAmount}>+ ₹8,500</Text>
+                <Text style={styles.netLabel}>Total Selling Price</Text>
               </View>
             </View>
           </View>
@@ -147,14 +176,14 @@ export const EarningsPayoutsScreen: React.FC = () => {
                 <View style={styles.ledgerDetails}>
                   <Text style={styles.ledgerTitle}>Direct Bank Payout</Text>
                   <Text style={styles.ledgerDate}>{tx.date}</Text>
-                  <Text style={styles.commissionText}>Commision Fee: ₹{tx.commissionDeducted}</Text>
+                  <Text style={styles.commissionText}>Gateway Fees: ₹{tx.commissionDeducted} deducted</Text>
                 </View>
                 <View style={styles.ledgerRight}>
                   <Text style={[styles.earningsAmount, tx.status === 'pending' && { color: Colors.primary }]}>
                     ₹{tx.amount.toLocaleString('en-IN')}
                   </Text>
                   <Badge 
-                    text={tx.status} 
+                    text={tx.status.toUpperCase()} 
                     type={tx.status === 'completed' ? 'success' : 'warning'} 
                     style={styles.txBadge}
                   />
@@ -163,6 +192,15 @@ export const EarningsPayoutsScreen: React.FC = () => {
             ))}
           </View>
         )}
+
+        {/* Support Link */}
+        <TouchableOpacity 
+          style={styles.supportCta}
+          onPress={() => navigate('HelpSupport')}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.supportCtaText}>❓ Need help with earnings? Contact Support</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Bottom Nav Simulation */}
@@ -230,64 +268,101 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.xl,
-    paddingBottom: 90,
+    paddingBottom: 100,
   },
-  balanceCard: {
+  balanceContainer: {
+    marginBottom: Spacing.lg,
+  },
+  summaryCard: {
     backgroundColor: Colors.white,
     borderRadius: Spacing.borderRadiusLg,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Spacing.xxl,
-    alignItems: 'center',
-    marginBottom: Spacing.xl,
+    padding: Spacing.xl,
     shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.02,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  balanceSubtitle: {
+  summarySubtitle: {
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.caption,
     fontWeight: Typography.weights.bold,
-    color: Colors.textMuted,
-    letterSpacing: 1.5,
-    marginBottom: Spacing.xs,
+    color: Colors.textSecondary,
+    letterSpacing: 1,
   },
-  balanceTitle: {
+  summaryTitle: {
     fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.logo + 6,
+    fontSize: Typography.sizes.logo - 2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+    marginTop: Spacing.xs,
+  },
+  payoutHelperText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
+  },
+  policyCard: {
+    backgroundColor: '#FAF8F5',
+    borderColor: Colors.border,
+    borderWidth: 1,
+    borderRadius: Spacing.borderRadiusMd,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+  },
+  policyTitle: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.bold,
     color: Colors.secondary,
     marginBottom: Spacing.xs,
   },
-  payoutSchedule: {
+  policyText: {
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.bodySm,
     color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  withdrawCard: {
+    backgroundColor: Colors.secondary,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
     marginBottom: Spacing.xl,
+  },
+  withdrawHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  withdrawLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption,
+    fontWeight: Typography.weights.bold,
+    color: Colors.textMuted,
+    letterSpacing: 0.8,
+  },
+  withdrawValue: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.white,
+    marginTop: Spacing.xs,
   },
   withdrawBtn: {
     backgroundColor: Colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xxl,
     borderRadius: Spacing.borderRadiusMd,
-    width: '100%',
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
   },
   withdrawBtnDisabled: {
-    backgroundColor: Colors.border,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   withdrawBtnText: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body + 1,
+    fontSize: Typography.sizes.bodySm + 1,
     fontWeight: Typography.weights.bold,
     color: Colors.white,
   },
@@ -366,7 +441,7 @@ const styles = StyleSheet.create({
   },
   commissionText: {
     fontFamily: Typography.families.sans,
-    fontSize: 9,
+    fontSize: 10,
     color: Colors.textMuted,
     marginTop: 2,
   },
@@ -390,6 +465,18 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     paddingHorizontal: Spacing.xs * 1.5,
     marginTop: 4,
+  },
+  supportCta: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+    marginTop: Spacing.lg,
+  },
+  supportCtaText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.primary,
+    fontWeight: Typography.weights.bold,
+    textDecorationLine: 'underline',
   },
   bottomTab: {
     position: 'absolute',

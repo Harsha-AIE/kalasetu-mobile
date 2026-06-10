@@ -7,7 +7,8 @@ export type ArtistScreen =
   | 'MyOrders' 
   | 'EarningsPayouts' 
   | 'HelpSupport'
-  | 'RateReview';
+  | 'RateReview'
+  | 'ArtworkGallery';
 
 interface NavigationContextType {
   currentScreen: ArtistScreen;

@@ -1,23 +1,59 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaView, Share, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaView, Share, Alert, Modal, TextInput } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
-import { MOCK_ARTWORKS } from '../../../../../shared/src/utils/mockData';
+import { MOCK_ARTWORKS, MOCK_REVIEWS } from '../../../../../shared/src/utils/mockData';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { useCartStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
+
+// Mock Artists for detail view lookup
+const ARTIST_DB: Record<string, { name: string; avatar: string; rating: number; location: string; specialty: string; bio: string }> = {
+  'artist-1': {
+    name: 'Sunita Devi',
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
+    rating: 4.9,
+    location: 'Madhubani, Bihar',
+    specialty: 'Madhubani & Mithila Painting',
+    bio: 'National Award-winning Mithila artisan with 24 years of experience preserving tribal organic pigments.'
+  },
+  'artist-2': {
+    name: 'Rajesh Kumar',
+    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
+    rating: 4.8,
+    location: 'Puri, Odisha',
+    specialty: 'Pattachitra Canvas Art',
+    bio: 'Dedicated to temple art traditions, preparing custom canvases using cotton fabric, tamarind seeds, and chalk.'
+  }
+};
 
 export const DetailsScreen: React.FC = () => {
   const { params, goBack, navigate } = useAppNavigation();
   const [isLiked, setIsLiked] = useState(false);
   const [loadingCart, setLoadingCart] = useState(false);
   
+  // Customization states
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [selectedCustomOptions, setSelectedCustomOptions] = useState<string[]>([]);
+  const [customNotes, setCustomNotes] = useState('');
+  
+  // Cart options modal state
+  const [showAddedModal, setShowAddedModal] = useState(false);
+  
   const addToCart = useCartStore(state => state.addToCart);
   
   const artworkId = params?.artworkId || 'art-2';
   const artwork = MOCK_ARTWORKS.find(art => art.id === artworkId) || MOCK_ARTWORKS[1];
+  const artist = ARTIST_DB[artwork.artistId] || {
+    name: artwork.artistName,
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    rating: 4.8,
+    location: 'India',
+    specialty: 'Folk Artistry',
+    bio: 'Master craftsman dedicated to reviving traditional Indian art forms.'
+  };
 
   const handleShare = async () => {
     try {
@@ -34,10 +70,7 @@ export const DetailsScreen: React.FC = () => {
     setTimeout(() => {
       addToCart(artwork);
       setLoadingCart(false);
-      Alert.alert('Cart Updated', `"${artwork.title}" has been added to your cart!`, [
-        { text: 'Keep Shopping' },
-        { text: 'View Cart', onPress: () => navigate('Cart') }
-      ]);
+      setShowAddedModal(true);
     }, 400);
   };
 
@@ -45,6 +78,37 @@ export const DetailsScreen: React.FC = () => {
     addToCart(artwork);
     navigate('Cart');
   };
+
+  // Toggle quick customization tags
+  const toggleCustomOption = (option: string) => {
+    if (selectedCustomOptions.includes(option)) {
+      setSelectedCustomOptions(prev => prev.filter(o => o !== option));
+    } else {
+      setSelectedCustomOptions(prev => [...prev, option]);
+    }
+  };
+
+  // Submit custom request simulation
+  const handleSendCustomRequest = () => {
+    if (selectedCustomOptions.length === 0 && !customNotes.trim()) {
+      Alert.alert('Details Required', 'Please select at least one customization option or enter custom notes.');
+      return;
+    }
+    
+    setShowCustomModal(false);
+    Alert.alert(
+      'Custom Request Submitted!',
+      `Your custom specifications have been securely sent to ${artist.name}. The artist will review the details and contact you via your registered mobile number within 24 hours to finalize details and confirm the final custom price.`,
+      [{ text: 'Great!' }]
+    );
+    // Reset form
+    setSelectedCustomOptions([]);
+    setCustomNotes('');
+  };
+
+  // Dynamic customization pricing indicator
+  const customFeePercentage = selectedCustomOptions.length * 5; // 5% per selected option
+  const estimatedCustomPrice = artwork.price + (artwork.price * customFeePercentage) / 100;
 
   return (
     <View style={styles.container}>
@@ -54,7 +118,7 @@ export const DetailsScreen: React.FC = () => {
           <TouchableOpacity style={styles.backBtn} onPress={goBack} activeOpacity={0.8}>
             <Text style={styles.headerIcon}>◀</Text>
           </TouchableOpacity>
-          <Text numberOfLines={1} style={styles.headerTitle}>Artwork Details</Text>
+          <Text numberOfLines={1} style={styles.headerTitle}>Masterpiece Details</Text>
           <View style={styles.headerActions}>
             <TouchableOpacity style={styles.headerBtn} onPress={handleShare} activeOpacity={0.8}>
               <Text style={styles.headerIcon}>📤</Text>
@@ -79,7 +143,7 @@ export const DetailsScreen: React.FC = () => {
           {/* Badges */}
           <View style={styles.badgeRow}>
             {artwork.authentic && (
-              <Badge text="AUTHENTIC" type="success" style={styles.badgeItem} />
+              <Badge text="CERTIFIED AUTHENTIC" type="success" style={styles.badgeItem} />
             )}
             <Badge text={`${artwork.category}`} type="primary" style={styles.badgeItem} />
           </View>
@@ -103,20 +167,72 @@ export const DetailsScreen: React.FC = () => {
           {/* Price Tag */}
           <View style={styles.priceRow}>
             <View>
-              <Text style={styles.priceLabel}>Original Artwork</Text>
+              <Text style={styles.priceLabel}>List Selling Price (Incl. GST)</Text>
               <Text style={styles.priceText}>₹{artwork.price.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.stockStatus}>
               <View style={styles.stockDot} />
               <Text style={styles.stockText}>IN STOCK</Text>
-              <Text style={styles.deliveryText}>Free Pan-India Delivery</Text>
+              <Text style={styles.deliveryText}>Free Secure Packaging & Delivery</Text>
             </View>
           </View>
 
-          {/* Description Section */}
           <View style={styles.divider} />
+
+          {/* Customization Promo Card */}
+          <View style={styles.customCtaCard}>
+            <Text style={styles.customCtaTitle}>🎨 Need a Customized Version?</Text>
+            <Text style={styles.customCtaBody}>
+              You can request a custom version of this artwork directly from {artist.name}. Choose custom sizes, framing, or custom colors.
+            </Text>
+            <TouchableOpacity 
+              style={styles.customCtaBtn} 
+              onPress={() => setShowCustomModal(true)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.customCtaBtnText}>Request Custom Version</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Description Section */}
           <Text style={styles.sectionHeading}>ABOUT THIS PIECE</Text>
           <Text style={styles.descriptionBody}>{artwork.description}</Text>
+
+          {/* Detailed Artist Info Card */}
+          <Text style={styles.sectionHeading}>MEET THE ARTISAN</Text>
+          <View style={styles.artistDetailsCard}>
+            <View style={styles.artistHeaderRow}>
+              <Image source={{ uri: artist.avatar }} style={styles.artistAvatar} />
+              <View style={styles.artistMetaInfo}>
+                <Text style={styles.artistNameTitle}>{artist.name}</Text>
+                <Text style={styles.artistSpecialtyText}>{artist.specialty}</Text>
+                <Text style={styles.artistLocationText}>📍 {artist.location}</Text>
+              </View>
+              <View style={styles.artistRatingBadge}>
+                <Text style={styles.artistRatingVal}>★ {artist.rating}</Text>
+                <Text style={styles.artistRatingLabel}>Rating</Text>
+              </View>
+            </View>
+            <Text style={styles.artistBioText}>{artist.bio}</Text>
+          </View>
+
+          {/* Customer Reviews Section */}
+          <Text style={styles.sectionHeading}>COLLECTOR RATINGS & REVIEWS</Text>
+          {MOCK_REVIEWS.map(review => (
+            <View key={review.id} style={styles.reviewItem}>
+              <View style={styles.reviewHeader}>
+                <View>
+                  <Text style={styles.reviewUserText}>Arjun Sharma</Text>
+                  <Text style={styles.reviewVerifyText}>✓ Verified Purchase</Text>
+                </View>
+                <Text style={styles.reviewStars}>★ ★ ★ ★ ★</Text>
+              </View>
+              <Text style={styles.reviewComment}>{review.comment}</Text>
+              <Text style={styles.reviewDate}>{review.createdAt}</Text>
+            </View>
+          ))}
           
           {/* Packaging Quality Assurance */}
           <View style={styles.qaCard}>
@@ -143,6 +259,127 @@ export const DetailsScreen: React.FC = () => {
           style={styles.buyNowBtn}
         />
       </View>
+
+      {/* Cart Item Added Options Modal */}
+      <Modal
+        visible={showAddedModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowAddedModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTick}>🛒</Text>
+            <Text style={styles.modalTitleAlert}>Added to Cart</Text>
+            <Text style={styles.modalItemName}>"{artwork.title}" has been added to your shopping bag.</Text>
+            
+            <View style={styles.modalButtonContainer}>
+              <TouchableOpacity 
+                style={styles.keepShoppingBtn} 
+                onPress={() => setShowAddedModal(false)}
+              >
+                <Text style={styles.keepShoppingText}>Keep Shopping</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={styles.goCartBtn} 
+                onPress={() => { setShowAddedModal(false); navigate('Cart'); }}
+              >
+                <Text style={styles.goCartText}>Go to Cart ➔</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Customization Details Modal */}
+      <Modal
+        visible={showCustomModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowCustomModal(false)}
+      >
+        <View style={styles.customModalOverlay}>
+          <View style={styles.customModalContent}>
+            <View style={styles.customModalHeader}>
+              <Text style={styles.customModalTitle}>Request Custom Art</Text>
+              <TouchableOpacity onPress={() => setShowCustomModal(false)}>
+                <Text style={styles.closeModalIcon}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.customModalScroll}>
+              <Text style={styles.customSectionLabel}>PREDEFINED CUSTOMIZATION OPTIONS</Text>
+              <Text style={styles.customSectionHelper}>Select options you wish the artist to accommodate:</Text>
+              
+              <View style={styles.customOptionsContainer}>
+                {[
+                  { id: 'size', label: '📏 Custom Dimensions (e.g. Larger Canvas)' },
+                  { id: 'palette', label: '🎨 Custom Color Palette' },
+                  { id: 'frame', label: '🖼️ Handcrafted Teakwood Frame' },
+                  { id: 'text', label: '✍️ Add Custom Dedication/Name' },
+                  { id: 'gift', label: '🎁 Gift Wrapping & Greeting Note' }
+                ].map(opt => {
+                  const isSelected = selectedCustomOptions.includes(opt.id);
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.customOptionBtn, isSelected && styles.customOptionBtnActive]}
+                      onPress={() => toggleCustomOption(opt.id)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.customOptionText, isSelected && styles.customOptionTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.customSectionLabel}>CUSTOM REQUEST NOTES</Text>
+              <TextInput
+                placeholder="Describe your design requests (e.g. 'I would like the Tree of Life painting on a dark blue background with gold borders. Please make the frame 24 x 36 inches.')"
+                placeholderTextColor={Colors.textMuted}
+                multiline
+                numberOfLines={4}
+                style={styles.customNotesInput}
+                value={customNotes}
+                onChangeText={setCustomNotes}
+              />
+
+              {/* Dynamic Price Estimate */}
+              <View style={styles.priceEstimateBox}>
+                <Text style={styles.estimateTitle}>Estimating Price Quote</Text>
+                <View style={styles.estimateRow}>
+                  <Text style={styles.estimateLabel}>Original Base Price:</Text>
+                  <Text style={styles.estimateVal}>₹{artwork.price.toLocaleString('en-IN')}</Text>
+                </View>
+                {selectedCustomOptions.length > 0 && (
+                  <View style={styles.estimateRow}>
+                    <Text style={styles.estimateLabel}>Custom Work Charge (+{customFeePercentage}%):</Text>
+                    <Text style={styles.estimateVal}>+ ₹{((artwork.price * customFeePercentage) / 100).toLocaleString('en-IN')}</Text>
+                  </View>
+                )}
+                <View style={[styles.estimateRow, styles.estimateTotalRow]}>
+                  <Text style={styles.estimateTotalLabel}>Estimated Total Price:</Text>
+                  <Text style={styles.estimateTotalVal}>₹{estimatedCustomPrice.toLocaleString('en-IN')}</Text>
+                </View>
+                <Text style={styles.estimateDisclaimer}>
+                  * Note: The final custom invoice price will be calculated and shared by the artist based on physical material requirements.
+                </Text>
+              </View>
+
+              <TouchableOpacity 
+                style={styles.submitCustomBtn}
+                onPress={handleSendCustomRequest}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.submitCustomBtnText}>Send Custom Request to {artist.name}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -309,6 +546,39 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.border,
     marginVertical: Spacing.xl,
   },
+  customCtaCard: {
+    backgroundColor: '#FAF7F2',
+    borderWidth: 1,
+    borderColor: '#E8DED2',
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+  },
+  customCtaTitle: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.body + 2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+    marginBottom: Spacing.xs,
+  },
+  customCtaBody: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+    marginBottom: Spacing.md,
+  },
+  customCtaBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadiusMd,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  customCtaBtnText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.white,
+  },
   sectionHeading: {
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.bodySm,
@@ -324,12 +594,119 @@ const styles = StyleSheet.create({
     lineHeight: Typography.lineHeights.body,
     marginBottom: Spacing.xl,
   },
+  artistDetailsCard: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    marginBottom: Spacing.xl,
+    backgroundColor: Colors.background,
+  },
+  artistHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  artistAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+  },
+  artistMetaInfo: {
+    flex: 1,
+    marginLeft: Spacing.md,
+  },
+  artistNameTitle: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+  },
+  artistSpecialtyText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.primary,
+  },
+  artistLocationText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  artistRatingBadge: {
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Spacing.borderRadiusMd,
+    borderWidth: 0.5,
+    borderColor: Colors.border,
+  },
+  artistRatingVal: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.goldStar,
+  },
+  artistRatingLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: 8,
+    color: Colors.textMuted,
+  },
+  artistBioText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  reviewItem: {
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusMd,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  reviewUserText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.textPrimary,
+  },
+  reviewVerifyText: {
+    fontSize: 9,
+    color: Colors.success,
+    fontWeight: 'bold',
+  },
+  reviewStars: {
+    color: Colors.goldStar,
+    fontSize: 12,
+  },
+  reviewComment: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  reviewDate: {
+    fontSize: 8,
+    color: Colors.textMuted,
+    alignSelf: 'flex-end',
+    marginTop: 4,
+  },
   qaCard: {
     backgroundColor: Colors.primaryLight,
     borderRadius: Spacing.borderRadiusMd,
     padding: Spacing.md,
     borderWidth: 1,
     borderColor: 'rgba(226, 142, 52, 0.2)',
+    marginTop: Spacing.xl,
   },
   qaTitle: {
     fontFamily: Typography.families.sans,
@@ -366,5 +743,229 @@ const styles = StyleSheet.create({
   buyNowBtn: {
     flex: 0.52,
     height: 50,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: '80%',
+    backgroundColor: Colors.white,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    shadowColor: Colors.cardShadow,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  modalTick: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  modalTitleAlert: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+    marginBottom: Spacing.xs,
+  },
+  modalItemName: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.xl,
+  },
+  modalButtonContainer: {
+    flexDirection: 'row',
+    width: '100%',
+    justifyContent: 'space-between',
+  },
+  keepShoppingBtn: {
+    flex: 0.47,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusMd,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  keepShoppingText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    fontWeight: Typography.weights.bold,
+  },
+  goCartBtn: {
+    flex: 0.47,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.borderRadiusMd,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  goCartText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.white,
+    fontWeight: Typography.weights.bold,
+  },
+  customModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  customModalContent: {
+    height: '85%',
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: Spacing.borderRadiusLg,
+    borderTopRightRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+  },
+  customModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  customModalTitle: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+  },
+  closeModalIcon: {
+    fontSize: 22,
+    color: Colors.textSecondary,
+  },
+  customModalScroll: {
+    paddingBottom: 40,
+  },
+  customSectionLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+    letterSpacing: 1,
+    marginTop: Spacing.md,
+    marginBottom: 4,
+  },
+  customSectionHelper: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption + 1,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.md,
+  },
+  customOptionsContainer: {
+    flexDirection: 'column',
+    marginBottom: Spacing.lg,
+  },
+  customOptionBtn: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Spacing.borderRadiusMd,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+    marginBottom: Spacing.sm,
+  },
+  customOptionBtnActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  customOptionText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    color: Colors.textPrimary,
+  },
+  customOptionTextActive: {
+    fontWeight: Typography.weights.bold,
+    color: Colors.primaryDark,
+  },
+  customNotesInput: {
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusMd,
+    padding: Spacing.md,
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textPrimary,
+    backgroundColor: Colors.background,
+    height: 100,
+    textAlignVertical: 'top',
+    marginBottom: Spacing.xl,
+  },
+  priceEstimateBox: {
+    backgroundColor: '#F5FAF8',
+    borderColor: '#D3E6DF',
+    borderWidth: 1.5,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    marginBottom: Spacing.xl,
+  },
+  estimateTitle: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.body + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.success,
+    marginBottom: Spacing.md,
+  },
+  estimateRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+  },
+  estimateLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+  },
+  estimateVal: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textPrimary,
+    fontWeight: Typography.weights.semibold,
+  },
+  estimateTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#D3E6DF',
+    paddingTop: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  estimateTotalLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+  },
+  estimateTotalVal: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+  },
+  estimateDisclaimer: {
+    fontSize: 9,
+    fontStyle: 'italic',
+    color: Colors.textMuted,
+    lineHeight: 13,
+    marginTop: Spacing.md,
+  },
+  submitCustomBtn: {
+    backgroundColor: Colors.secondary,
+    borderRadius: Spacing.borderRadiusLg,
+    paddingVertical: Spacing.md + 2,
+    alignItems: 'center',
+  },
+  submitCustomBtnText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.white,
   }
 });

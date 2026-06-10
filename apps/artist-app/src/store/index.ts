@@ -16,16 +16,34 @@ export const useArtistAuthStore = create<ArtistAuthState>((set) => ({
   logout: () => set({ isLoggedIn: false })
 }));
 
+export interface SuggestedCategory {
+  id: string;
+  name: string;
+  requirements: string;
+  status: 'pending' | 'approved' | 'rejected';
+}
+
 interface PortfolioState {
   artworks: Artwork[];
   stats: ArtistStats;
+  suggestedCategories: SuggestedCategory[];
   addArtwork: (artwork: Omit<Artwork, 'id' | 'artistId' | 'artistName' | 'viewsDaily'>) => void;
   deleteArtwork: (artworkId: string) => void;
+  suggestCategory: (name: string, requirements: string) => void;
 }
 
-export const usePortfolioStore = create<PortfolioState>((set) => ({
-  artworks: MOCK_ARTWORKS.filter((art: any) => art.artistId === 'artist-1'), // Filter for Sunita Devi
-  stats: MOCK_ARTIST_STATS,
+export const usePortfolioStore = create<PortfolioState>((set) => {
+  const initialArtworks = MOCK_ARTWORKS.filter((art: any) => art.artistId === 'artist-1');
+  return {
+    artworks: initialArtworks,
+    stats: {
+      ...MOCK_ARTIST_STATS,
+      listingsCount: initialArtworks.length
+    },
+    suggestedCategories: [
+      { id: 'sc-1', name: 'Terracotta Craft', requirements: 'Clay-based pottery and reliefs', status: 'approved' },
+      { id: 'sc-2', name: 'Gond Art', requirements: 'Traditional Gond tribal paintings', status: 'pending' }
+    ],
 
   addArtwork: (newArt: any) => set((state: any) => {
     const artworkId = `art-${Date.now()}`;
@@ -59,17 +77,31 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
       artworks: newArtworks,
       stats: newStats
     };
-  })
-}));
+  }),
+  suggestCategory: (name: string, requirements: string) => set((state: any) => ({
+    suggestedCategories: [
+      ...state.suggestedCategories,
+      {
+        id: `sc-${Date.now()}`,
+        name,
+        requirements,
+        status: 'pending'
+      }
+    ]
+  }))
+  };
+});
 
 interface FinanceState {
   balance: number;
+  pendingBalance: number;
   transactions: PayoutTransaction[];
   withdrawFunds: () => boolean;
 }
 
 export const useFinanceStore = create<FinanceState>((set, get) => ({
   balance: 28500, // Available balance as per Figma
+  pendingBalance: 18500, // Pending payouts
   transactions: MOCK_PAYOUTS,
 
   withdrawFunds: () => {

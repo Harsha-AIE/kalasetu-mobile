@@ -7,6 +7,7 @@ import { NavigationProvider, useAppNavigation } from './src/navigation';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { DashboardScreen } from './src/features/dashboard/DashboardScreen';
 import { UploadArtworkScreen } from './src/features/portfolio/UploadArtworkScreen';
+import { ArtworkGalleryScreen } from './src/features/portfolio/ArtworkGalleryScreen';
 import { MyOrdersScreen } from './src/features/orders/MyOrdersScreen';
 import { EarningsPayoutsScreen } from './src/features/finance/EarningsPayoutsScreen';
 import { HelpSupportScreen } from './src/features/support/HelpSupportScreen';
@@ -24,6 +25,8 @@ const AppContent: React.FC = () => {
         return <DashboardScreen />;
       case 'UploadArtwork':
         return <UploadArtworkScreen />;
+      case 'ArtworkGallery':
+        return <ArtworkGalleryScreen />;
       case 'MyOrders':
         return <MyOrdersScreen />;
       case 'EarningsPayouts':

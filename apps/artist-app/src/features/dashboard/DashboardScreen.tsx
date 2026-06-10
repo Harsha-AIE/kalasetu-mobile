@@ -1,11 +1,13 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Dimensions } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
 import { Badge } from '../../components/Badge';
-import { usePortfolioStore, useArtistOrderStore, useArtistAuthStore } from '../../store';
+import { usePortfolioStore, useArtistOrderStore, useArtistAuthStore, useFinanceStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
+
+const { width } = Dimensions.get('window');
 
 export const DashboardScreen: React.FC = () => {
   const artistName = useArtistAuthStore((state: any) => state.artistName);
@@ -13,6 +15,7 @@ export const DashboardScreen: React.FC = () => {
   
   const { artworks, stats } = usePortfolioStore();
   const orders = useArtistOrderStore((state: any) => state.orders);
+  const { balance, pendingBalance } = useFinanceStore();
   
   const { navigate, reset } = useAppNavigation();
 
@@ -27,148 +30,217 @@ export const DashboardScreen: React.FC = () => {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.artistSection}>
-          <Image 
-            source={{ uri: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=80' }} 
-            style={styles.avatar} 
-          />
-          <View style={styles.artistInfo}>
-            <Text style={styles.greetingText}>Namaste, {artistName}!</Text>
-            <Text style={styles.welcomeSubtitle}>Welcome back to your studio.</Text>
-          </View>
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerBrand}>KalaSetu</Text>
+          <Text style={styles.headerBrandSub}>Artist Portal</Text>
         </View>
 
-        <TouchableOpacity style={styles.headerBtn} activeOpacity={0.8}>
-          <Text style={styles.headerBtnIcon}>🔔</Text>
-          <View style={styles.notificationDot} />
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <TouchableOpacity style={styles.headerBtn} activeOpacity={0.8}>
+            <Text style={styles.headerBtnIcon}>🔔</Text>
+            <View style={styles.notificationDot} />
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.headerBtn, { marginLeft: Spacing.sm }]} onPress={handleLogout} activeOpacity={0.8}>
+            <Text style={styles.headerBtnIcon}>🚪</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* Quick Stats Grid */}
-        <View style={styles.statsContainer}>
-          <TouchableOpacity 
-            style={styles.statCard} 
-            onPress={() => navigate('EarningsPayouts')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.statLabel}>Earnings</Text>
-            <Text style={styles.statValue}>₹{(stats.earnings / 1000).toFixed(0)}k</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.statCard} 
-            onPress={() => navigate('MyOrders')}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.statLabel}>Pending</Text>
-            <Text style={[styles.statValue, { color: Colors.primary }]}>
-              {stats.pendingCount.toString().padStart(2, '0')}
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.statCard}>
-            <Text style={styles.statLabel}>Listings</Text>
-            <Text style={styles.statValue}>{stats.listingsCount}</Text>
-          </View>
-        </View>
-
-        {/* Upload Button Call-To-Action */}
-        <TouchableOpacity 
-          style={styles.uploadCta} 
-          onPress={() => navigate('UploadArtwork')}
-          activeOpacity={0.9}
-        >
-          <Text style={styles.uploadCtaIcon}>➕</Text>
-          <Text style={styles.uploadCtaText}>Upload New Artwork</Text>
-        </TouchableOpacity>
-
-        {/* Recent Orders List */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Orders</Text>
-            <TouchableOpacity onPress={() => navigate('MyOrders')} activeOpacity={0.7}>
-              <Text style={styles.viewAllText}>View All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {activeOrders.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>No pending orders currently.</Text>
-            </View>
-          ) : (
-            activeOrders.map((order: any) => (
+        
+        {/* 1. TOP HIGHLIGHTED EARNINGS CARD */}
+        <View style={styles.earningsContainer}>
+          <View style={styles.earningsCard}>
+            <View style={styles.earningsTopRow}>
+              <View>
+                <Text style={styles.earningsLabel}>LIFETIME EARNINGS</Text>
+                <Text style={styles.earningsValue}>₹{stats.earnings.toLocaleString('en-IN')}</Text>
+              </View>
               <TouchableOpacity 
-                key={order.id} 
-                style={styles.orderCard}
-                onPress={() => navigate('MyOrders')}
+                style={styles.detailsBtn} 
+                onPress={() => navigate('EarningsPayouts')}
                 activeOpacity={0.8}
               >
-                <Image source={{ uri: order.artworkImage }} style={styles.orderImage} />
-                <View style={styles.orderInfo}>
-                  <Text numberOfLines={1} style={styles.orderTitle}>{order.artworkTitle}</Text>
-                  <Text style={styles.orderDate}>{order.date}</Text>
-                </View>
-                <View style={styles.orderRight}>
-                  <Text style={styles.orderPrice}>₹{order.price.toLocaleString('en-IN')}</Text>
-                  <Badge 
-                    text={order.status === 'placed' ? 'Pending Collection' : order.status} 
-                    type={order.status === 'placed' ? 'warning' : 'info'} 
-                    style={styles.statusBadge}
-                  />
-                </View>
+                <Text style={styles.detailsBtnText}>View Ledger ➔</Text>
               </TouchableOpacity>
-            ))
-          )}
+            </View>
+
+            <View style={styles.earningsDivider} />
+
+            <View style={styles.earningsBottomRow}>
+              <View style={styles.earningsSubCol}>
+                <Text style={styles.earningsSubLabel}>Available Balance</Text>
+                <Text style={styles.earningsSubValue}>₹{balance.toLocaleString('en-IN')}</Text>
+              </View>
+              <View style={styles.earningsVerticalDivider} />
+              <View style={styles.earningsSubCol}>
+                <Text style={styles.earningsSubLabel}>Pending Payouts</Text>
+                <Text style={[styles.earningsSubValue, { color: Colors.primary }]}>
+                  ₹{pendingBalance.toLocaleString('en-IN')}
+                </Text>
+              </View>
+            </View>
+            
+            <View style={styles.payoutNoticeCard}>
+              <Text style={styles.payoutNoticeText}>
+                ℹ️ Payouts are credited weekly every Monday (7 days after delivery).
+              </Text>
+            </View>
+          </View>
         </View>
 
-        {/* My Artworks Gallery */}
+        {/* 2. ARTIST PROFILE CARD */}
+        <View style={styles.sectionContainer}>
+          <View style={styles.profileCard}>
+            <View style={styles.profileHeader}>
+              <View style={styles.avatarWrapper}>
+                <Image 
+                  source={{ uri: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80' }} 
+                  style={styles.avatar} 
+                />
+                <View style={styles.onlineIndicator} />
+              </View>
+              <View style={styles.profileInfo}>
+                <Text style={styles.artistName}>{artistName}</Text>
+                <Text style={styles.artistTitle}>Master Folk Artisan</Text>
+                
+                <View style={styles.statsRow}>
+                  <View style={styles.statBlock}>
+                    <Text style={styles.statNumber}>{stats.listingsCount}</Text>
+                    <Text style={styles.statLabel}>Listings</Text>
+                  </View>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statBlock}>
+                    <Text style={styles.statNumber}>★ 4.9</Text>
+                    <Text style={styles.statLabel}>Rating</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <Text style={styles.bioText}>
+              Traditional Madhubani artisan with 15+ years experience. Dedicated to preserving ancient Mithila painting styles and translating heritage folklore into premium modern canvas collections.
+            </Text>
+
+            {/* Profile Tags */}
+            <View style={styles.profileTagsContainer}>
+              <View style={styles.profileTag}>
+                <Text style={styles.profileTagText}>📍 Madhubani, Bihar</Text>
+              </View>
+              <View style={styles.profileTag}>
+                <Text style={styles.profileTagText}>🗣️ Hindi, Maithili</Text>
+              </View>
+              <View style={styles.profileTag}>
+                <Text style={styles.profileTagText}>🎨 Folk, Traditional</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* 3. MY ARTWORKS HORIZONTAL SLIDING CAROUSEL */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>My Artworks</Text>
-            <TouchableOpacity style={styles.manageBtn} activeOpacity={0.7}>
-              <Text style={styles.manageBtnText}>Manage</Text>
+            <TouchableOpacity onPress={() => navigate('ArtworkGallery')} activeOpacity={0.7}>
+              <Text style={styles.viewAllText}>View All ➔</Text>
             </TouchableOpacity>
           </View>
 
-          <View style={styles.artworksGrid}>
-            {artworks.map((art: any) => (
-              <View key={art.id} style={styles.gridCard}>
-                <Image source={{ uri: art.image }} style={styles.gridImage} />
-                <View style={styles.gridInfo}>
-                  <Text numberOfLines={1} style={styles.gridTitle}>{art.title}</Text>
-                  <Text style={styles.gridViews}>{art.viewsDaily || 24} Views Today</Text>
+          <ScrollView 
+            horizontal 
+            pagingEnabled={false}
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={width - 50 + Spacing.md}
+            decelerationRate="fast"
+            contentContainerStyle={styles.carouselContainer}
+          >
+            {artworks.slice(0, 6).map((art: any) => (
+              <View key={art.id} style={styles.carouselCard}>
+                <Image source={{ uri: art.image }} style={styles.carouselImage} />
+                
+                {/* Transparent Description Glassy Overlay */}
+                <View style={styles.glassyOverlay}>
+                  <View style={styles.overlayTextRow}>
+                    <Text numberOfLines={1} style={styles.overlayTitle}>{art.title}</Text>
+                    <Text style={styles.overlayPrice}>₹{art.price.toLocaleString('en-IN')}</Text>
+                  </View>
+                  <View style={styles.overlayMetaRow}>
+                    <Text style={styles.overlayCategory}>{art.category} • {art.dimensions}</Text>
+                    <View style={styles.certBadge}>
+                      <Text style={styles.certBadgeText}>🛡️ KS-Certified Authentic</Text>
+                    </View>
+                  </View>
                 </View>
-                <Badge 
-                  text={art.status} 
-                  type={art.status === 'live' ? 'success' : art.status === 'draft' ? 'muted' : 'warning'} 
-                  style={styles.gridBadge}
-                />
               </View>
             ))}
+          </ScrollView>
+        </View>
+
+        {/* 4. ACTIONS / BUTTON LAYOUT ON HOME PAGE */}
+        <View style={[styles.sectionContainer, { paddingHorizontal: Spacing.xl }]}>
+          <Text style={styles.sectionTitle}>Manage Studio</Text>
+          
+          <View style={styles.actionsGrid}>
+            {/* My Orders Button */}
+            <TouchableOpacity 
+              style={styles.actionCard}
+              onPress={() => navigate('MyOrders')}
+              activeOpacity={0.9}
+            >
+              <View style={styles.actionIconContainer}>
+                <Text style={styles.actionIcon}>📦</Text>
+                {activeOrders.length > 0 && (
+                  <View style={styles.actionBadge}>
+                    <Text style={styles.actionBadgeText}>{activeOrders.length}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.actionTitle}>My Orders</Text>
+              <Text style={styles.actionSubtitle}>{activeOrders.length} active shipments</Text>
+            </TouchableOpacity>
+
+            {/* Upload New Artwork Button */}
+            <TouchableOpacity 
+              style={[styles.actionCard, { backgroundColor: Colors.primaryLight, borderColor: Colors.primary }]}
+              onPress={() => navigate('UploadArtwork')}
+              activeOpacity={0.9}
+            >
+              <View style={[styles.actionIconContainer, { backgroundColor: Colors.primary }]}>
+                <Text style={[styles.actionIcon, { color: Colors.white }]}>➕</Text>
+              </View>
+              <Text style={[styles.actionTitle, { color: Colors.secondary }]}>Upload Artwork</Text>
+              <Text style={styles.actionSubtitle}>Add new craft listing</Text>
+            </TouchableOpacity>
+
+            {/* Earnings Button */}
+            <TouchableOpacity 
+              style={styles.actionCard}
+              onPress={() => navigate('EarningsPayouts')}
+              activeOpacity={0.9}
+            >
+              <View style={styles.actionIconContainer}>
+                <Text style={styles.actionIcon}>💼</Text>
+              </View>
+              <Text style={styles.actionTitle}>Earnings & Ledger</Text>
+              <Text style={styles.actionSubtitle}>Manage payouts & sales</Text>
+            </TouchableOpacity>
+
+            {/* Help & Support Button */}
+            <TouchableOpacity 
+              style={styles.actionCard}
+              onPress={() => navigate('HelpSupport')}
+              activeOpacity={0.9}
+            >
+              <View style={styles.actionIconContainer}>
+                <Text style={styles.actionIcon}>💬</Text>
+              </View>
+              <Text style={styles.actionTitle}>Help & Support</Text>
+              <Text style={styles.actionSubtitle}>Contact KalaSetu admin</Text>
+            </TouchableOpacity>
           </View>
         </View>
-      </ScrollView>
 
-      {/* Bottom Nav Simulation */}
-      <View style={styles.bottomTab}>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
-          <Text style={[styles.tabIcon, styles.activeTabIcon]}>📊</Text>
-          <Text style={[styles.tabLabel, styles.activeTabLabel]}>Dashboard</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('MyOrders')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>📦</Text>
-          <Text style={styles.tabLabel}>Orders</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('EarningsPayouts')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>💼</Text>
-          <Text style={styles.tabLabel}>Finance</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={handleLogout} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>👤</Text>
-          <Text style={styles.tabLabel}>Logout</Text>
-        </TouchableOpacity>
-      </View>
+      </ScrollView>
     </View>
   );
 };
@@ -179,7 +251,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   scrollContent: {
-    paddingBottom: 90,
+    paddingBottom: 40,
   },
   header: {
     flexDirection: 'row',
@@ -192,114 +264,248 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: Colors.border,
   },
-  artistSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  headerTitleContainer: {
+    flexDirection: 'column',
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    marginRight: Spacing.md,
-  },
-  artistInfo: {
-    justifyContent: 'center',
-  },
-  greetingText: {
+  headerBrand: {
     fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.body + 2,
+    fontSize: Typography.sizes.h2,
     fontWeight: Typography.weights.bold,
     color: Colors.secondary,
   },
-  welcomeSubtitle: {
+  headerBrandSub: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
+    fontSize: Typography.sizes.caption + 1,
+    color: Colors.primary,
+    fontWeight: Typography.weights.bold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   headerBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: Colors.inputBg,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   headerBtnIcon: {
-    fontSize: 20,
+    fontSize: 18,
   },
   notificationDot: {
     position: 'absolute',
-    top: 12,
-    right: 12,
+    top: 10,
+    right: 10,
     backgroundColor: Colors.primary,
     width: 8,
     height: 8,
     borderRadius: 4,
   },
-  statsContainer: {
+  earningsContainer: {
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.md,
+  },
+  earningsCard: {
+    backgroundColor: Colors.secondary,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.xl,
+    shadowColor: Colors.cardShadow,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  earningsTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.lg,
-  },
-  statCard: {
-    width: '30%',
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.md,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
   },
-  statLabel: {
+  earningsLabel: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption + 1,
+    fontSize: Typography.sizes.caption,
     fontWeight: Typography.weights.bold,
     color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: Spacing.xs,
+    letterSpacing: 1,
   },
-  statValue: {
+  earningsValue: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.h2,
+    fontSize: Typography.sizes.logo - 2,
     fontWeight: Typography.weights.bold,
-    color: Colors.textPrimary,
+    color: Colors.white,
+    marginTop: Spacing.xs,
   },
-  uploadCta: {
+  detailsBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: Spacing.borderRadiusRound,
+  },
+  detailsBtnText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.primary,
+    fontWeight: Typography.weights.bold,
+  },
+  earningsDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginVertical: Spacing.md + 2,
+  },
+  earningsBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.primary,
-    borderRadius: Spacing.borderRadiusLg,
-    marginHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md + 2,
-    marginBottom: Spacing.xxl,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
+    justifyContent: 'space-between',
   },
-  uploadCtaIcon: {
-    fontSize: 16,
-    color: Colors.white,
-    marginRight: Spacing.sm,
+  earningsSubCol: {
+    flex: 1,
   },
-  uploadCtaText: {
+  earningsSubLabel: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body + 1,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textMuted,
+  },
+  earningsSubValue: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.h3,
     fontWeight: Typography.weights.bold,
     color: Colors.white,
+    marginTop: 2,
+  },
+  earningsVerticalDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginHorizontal: Spacing.md,
+  },
+  payoutNoticeCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: Spacing.borderRadiusSm,
+    padding: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  payoutNoticeText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption + 1,
+    color: '#D1CDCA',
+    lineHeight: 14,
   },
   sectionContainer: {
     marginBottom: Spacing.xxl,
+  },
+  profileCard: {
+    backgroundColor: Colors.white,
+    borderRadius: Spacing.borderRadiusLg,
+    marginHorizontal: Spacing.xl,
+    padding: Spacing.xl,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.cardShadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.02,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  avatarWrapper: {
+    position: 'relative',
+  },
+  avatar: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: Colors.inputBg,
+  },
+  onlineIndicator: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: Colors.success,
+    borderWidth: 2,
+    borderColor: Colors.white,
+  },
+  profileInfo: {
+    marginLeft: Spacing.lg,
+    flex: 1,
+  },
+  artistName: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+  },
+  artistTitle: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.sm,
+  },
+  statBlock: {
+    alignItems: 'center',
+    paddingRight: Spacing.md,
+  },
+  statNumber: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.textPrimary,
+  },
+  statLabel: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption,
+    color: Colors.textMuted,
+    marginTop: 1,
+  },
+  statDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: Colors.border,
+    marginRight: Spacing.md,
+  },
+  bioText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+    marginBottom: Spacing.md,
+  },
+  profileTagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  profileTag: {
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusSm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    marginRight: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  profileTagText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption + 1,
+    color: Colors.textSecondary,
+    fontWeight: Typography.weights.semibold,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -316,172 +522,149 @@ const styles = StyleSheet.create({
   },
   viewAllText: {
     fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
+    fontSize: Typography.sizes.bodySm + 1,
     color: Colors.primary,
     fontWeight: Typography.weights.bold,
   },
-  manageBtn: {
-    backgroundColor: Colors.inputBg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Spacing.borderRadiusSm * 1.5,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  carouselContainer: {
+    paddingLeft: Spacing.xl,
+    paddingRight: Spacing.md,
   },
-  manageBtnText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-    fontWeight: Typography.weights.semibold,
-  },
-  emptyCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.xl,
-    marginHorizontal: Spacing.xl,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  emptyText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-  },
-  orderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.md,
-    marginHorizontal: Spacing.xl,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  orderImage: {
-    width: 48,
-    height: 48,
-    borderRadius: Spacing.borderRadiusSm * 1.5,
-    backgroundColor: Colors.inputBg,
-  },
-  orderInfo: {
-    flex: 1,
-    marginLeft: Spacing.md,
-  },
-  orderTitle: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-  },
-  orderDate: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption + 1,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  orderRight: {
-    alignItems: 'flex-end',
-  },
-  orderPrice: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  statusBadge: {
-    paddingVertical: 1,
-    paddingHorizontal: Spacing.xs * 1.5,
-  },
-  artworksGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-  },
-  gridCard: {
-    width: '48%',
-    backgroundColor: Colors.white,
+  carouselCard: {
+    width: width - 50,
+    height: 240,
     borderRadius: Spacing.borderRadiusLg,
-    marginBottom: Spacing.lg,
+    marginRight: Spacing.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
     shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.02,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 3,
+    position: 'relative',
   },
-  gridImage: {
+  carouselImage: {
     width: '100%',
-    height: 140,
+    height: '100%',
     backgroundColor: Colors.inputBg,
   },
-  gridInfo: {
-    padding: Spacing.md,
-  },
-  gridTitle: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginBottom: Spacing.xs,
-  },
-  gridViews: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption + 1,
-    color: Colors.textSecondary,
-  },
-  gridBadge: {
-    position: 'absolute',
-    top: Spacing.sm,
-    left: Spacing.sm,
-    paddingHorizontal: Spacing.xs * 1.5,
-    paddingVertical: 2,
-  },
-  bottomTab: {
+  glassyOverlay: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 70,
-    backgroundColor: Colors.white,
+    backgroundColor: 'rgba(28, 27, 31, 0.78)', // High density dark glass-morphism style overlay
+    padding: Spacing.md + 2,
+    borderTopLeftRadius: Spacing.borderRadiusMd,
+    borderTopRightRadius: Spacing.borderRadiusMd,
+  },
+  overlayTextRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderColor: Colors.border,
-    paddingBottom: Spacing.xs,
+    marginBottom: 4,
   },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
+  overlayTitle: {
+    fontFamily: Typography.families.serif,
+    fontSize: Typography.sizes.body + 2,
+    fontWeight: Typography.weights.bold,
+    color: Colors.white,
+    flex: 0.7,
   },
-  tabIcon: {
-    fontSize: 20,
-    color: Colors.textMuted,
-  },
-  activeTabIcon: {
+  overlayPrice: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body + 2,
+    fontWeight: Typography.weights.bold,
     color: Colors.primary,
   },
-  tabLabel: {
+  overlayMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  overlayCategory: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm,
+    color: '#D1CDCA',
+  },
+  certBadge: {
+    backgroundColor: 'rgba(14, 138, 94, 0.3)',
+    borderColor: Colors.success,
+    borderWidth: 0.5,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Spacing.borderRadiusSm,
+  },
+  certBadgeText: {
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.caption,
-    color: Colors.textMuted,
-    marginTop: 2,
-    fontWeight: Typography.weights.medium,
-  },
-  activeTabLabel: {
-    color: Colors.primary,
+    color: '#86E3C0',
     fontWeight: Typography.weights.bold,
+  },
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginTop: Spacing.md,
+  },
+  actionCard: {
+    width: '48%',
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Spacing.borderRadiusLg,
+    padding: Spacing.md + 2,
+    marginBottom: Spacing.md,
+    shadowColor: Colors.cardShadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.01,
+    shadowRadius: 4,
+    elevation: 1.5,
+  },
+  actionIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: Spacing.borderRadiusMd,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  actionIcon: {
+    fontSize: 20,
+    color: Colors.secondary,
+  },
+  actionBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    backgroundColor: Colors.danger,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBadgeText: {
+    color: Colors.white,
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  actionTitle: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.bodySm + 1,
+    fontWeight: Typography.weights.bold,
+    color: Colors.secondary,
+    marginBottom: 2,
+  },
+  actionSubtitle: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.caption + 1,
+    color: Colors.textSecondary,
   }
 });
