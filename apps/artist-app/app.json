@@ -18,9 +18,16 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.kalasetu.artist",
       "adaptiveIcon": {
         "backgroundColor": "#FBF9F6"
       }
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "7ff29009-1ad8-4522-a590-0556a3971141"
+      }
+    },
+    "owner": "ajay0778uuh"
   }
 }

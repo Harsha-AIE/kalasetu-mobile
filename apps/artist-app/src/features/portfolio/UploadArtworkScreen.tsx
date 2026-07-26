@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, SafeAreaView, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, SafeAreaView, TextInput, Image, Platform, Modal } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
@@ -8,28 +9,37 @@ import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
 import { usePortfolioStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
+import { uploadMediaFile } from '../../../../../shared/src/utils/api';
 
 const MEDIUM_OPTIONS = ['Acrylic', 'Oils', 'Watercolour', 'Charcoal', 'Mixed Media', 'Other'];
 const CATEGORY_OPTIONS = ['Abstract', 'Folk Art', 'Portraits', 'Contemporary', 'Traditional', 'Digital Art', 'Mural', 'Suggest New Category...'];
 
 export const UploadArtworkScreen: React.FC = () => {
-  const { goBack, navigate } = useAppNavigation();
-  const { addArtwork, suggestedCategories, suggestCategory } = usePortfolioStore();
+  const { goBack, navigate, params } = useAppNavigation();
+  const { addArtwork, updateArtwork, suggestedCategories, suggestCategory } = usePortfolioStore();
+  const artworkToEdit = params?.artwork;
 
   // Standard fields
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [selectedMedium, setSelectedMedium] = useState('Acrylic');
-  const [customMedium, setCustomMedium] = useState('');
-  const [dimensions, setDimensions] = useState('');
-  const [material, setMaterial] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Folk Art');
+  const [title, setTitle] = useState(artworkToEdit ? artworkToEdit.title : '');
+  const [description, setDescription] = useState(artworkToEdit ? artworkToEdit.description : '');
+  const [selectedMedium, setSelectedMedium] = useState(artworkToEdit ? (MEDIUM_OPTIONS.includes(artworkToEdit.medium) ? artworkToEdit.medium : 'Other') : 'Acrylic');
+  const [customMedium, setCustomMedium] = useState(artworkToEdit ? (MEDIUM_OPTIONS.includes(artworkToEdit.medium) ? '' : artworkToEdit.medium) : '');
+  const [dimensions, setDimensions] = useState(artworkToEdit ? artworkToEdit.dimensions : '');
+  const [material, setMaterial] = useState(artworkToEdit ? (artworkToEdit.medium || 'Canvas') : '');
+  const [selectedCategory, setSelectedCategory] = useState(artworkToEdit ? artworkToEdit.category : 'Folk Art');
   const [shippingIncluded, setShippingIncluded] = useState(true);
   
+  // Image Upload State
+  const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(artworkToEdit ? (artworkToEdit.images || [artworkToEdit.image]) : []);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [showPickerModal, setShowPickerModal] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [showUrlInput, setShowUrlInput] = useState(false);
+
   // GST Pricing fields
-  const [myPrice, setMyPrice] = useState(''); // Artist base price
-  const [gstAmount, setGstAmount] = useState(0);
-  const [sellingPrice, setSellingPrice] = useState(0);
+  const [myPrice, setMyPrice] = useState(artworkToEdit ? Math.round(artworkToEdit.price / 1.05).toString() : '');
+  const [gstAmount, setGstAmount] = useState(artworkToEdit ? Math.round(artworkToEdit.price - (artworkToEdit.price / 1.05)) : 0);
+  const [sellingPrice, setSellingPrice] = useState(artworkToEdit ? artworkToEdit.price : 0);
 
   // New Category Suggestion fields
   const [newCatName, setNewCatName] = useState('');
@@ -38,6 +48,92 @@ export const UploadArtworkScreen: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+
+  const handlePickAndUploadImage = () => {
+    setShowPickerModal(true);
+    setShowUrlInput(false);
+    setUrlInput('');
+  };
+
+  const handlePickFromGallery = async () => {
+    try {
+      setShowPickerModal(false);
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.multiple = true;
+        input.onchange = async (e: any) => {
+          const files: FileList = e.target.files;
+          if (files && files.length > 0) {
+            setUploadingImage(true);
+            const newUrls: string[] = [];
+            for (let i = 0; i < files.length; i++) {
+              const r2Url = await uploadMediaFile(files[i]);
+              newUrls.push(r2Url);
+            }
+            setUploadedImageUrls(prev => [...prev, ...newUrls]);
+            setUploadingImage(false);
+            setErrors(prev => ({ ...prev, image: '' }));
+            Alert.alert('Uploaded', `${newUrls.length} image(s) successfully uploaded to Cloudflare R2!`);
+          }
+        };
+        input.click();
+        return;
+      }
+
+      // Native Expo ImagePicker for Android/iOS
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permissionResult.granted) {
+        Alert.alert('Permission Required', 'Permission to access gallery is required to upload artwork photos!');
+        return;
+      }
+
+      const pickerResult = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'] as any,
+        allowsMultipleSelection: true,
+        quality: 0.8,
+      });
+
+      if (!pickerResult.canceled && pickerResult.assets && pickerResult.assets.length > 0) {
+        setUploadingImage(true);
+        const newUrls: string[] = [];
+        for (const asset of pickerResult.assets) {
+          const fileName = asset.fileName || asset.uri.split('/').pop() || `art_${Date.now()}.jpg`;
+          const mimeType = asset.mimeType || (fileName.endsWith('.png') ? 'image/png' : 'image/jpeg');
+          const r2Url = await uploadMediaFile({
+            uri: asset.uri,
+            name: fileName,
+            type: mimeType,
+          } as any);
+          newUrls.push(r2Url);
+        }
+        setUploadedImageUrls(prev => [...prev, ...newUrls]);
+        setUploadingImage(false);
+        setErrors(prev => ({ ...prev, image: '' }));
+        Alert.alert('Success', `${newUrls.length} photo(s) uploaded to Cloudflare R2!`);
+      }
+    } catch (err: any) {
+      setUploadingImage(false);
+      Alert.alert('Upload Error', err.message || 'Failed to select or upload images.');
+    }
+  };
+
+  const handleAddUrlSubmit = () => {
+    if (!urlInput.trim()) {
+      Alert.alert('Error', 'Please enter a valid image URL.');
+      return;
+    }
+    setUploadedImageUrls(prev => [...prev, urlInput.trim()]);
+    setUrlInput('');
+    setShowUrlInput(false);
+    setShowPickerModal(false);
+    setErrors(prev => ({ ...prev, image: '' }));
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
+  };
 
   const handlePriceChange = (val: string) => {
     const numericVal = Number(val.replace(/[^0-9]/g, ''));
@@ -54,7 +150,7 @@ export const UploadArtworkScreen: React.FC = () => {
     setErrors({ ...errors, price: '' });
   };
 
-  const handleSuggestCategorySubmit = () => {
+  const handleSuggestCategorySubmit = async () => {
     if (!newCatName.trim()) {
       Alert.alert('Error', 'Please provide a category name.');
       return;
@@ -64,23 +160,24 @@ export const UploadArtworkScreen: React.FC = () => {
       return;
     }
 
-    suggestCategory(newCatName, newCatReqs);
+    await suggestCategory(newCatName, newCatReqs);
     Alert.alert(
       'Requested',
       `Your category suggestion "${newCatName}" has been submitted. It is pending admin approval and will appear in your selector once approved!`,
       [{ text: 'OK' }]
     );
-    setSelectedCategory('Folk Art'); // Reset back to default
+    setSelectedCategory('Folk Art');
     setNewCatName('');
     setNewCatReqs('');
     setShowCatSuggestionModal(false);
   };
 
-  const handleUpload = () => {
+  const handleUpload = async () => {
     const newErrors: { [key: string]: string } = {};
     if (!title) newErrors.title = 'Artwork title is required.';
     if (!dimensions) newErrors.dimensions = 'Dimensions spec is required.';
     if (!material) newErrors.material = 'Material is required.';
+    if (uploadedImageUrls.length === 0) newErrors.image = 'Please upload at least one artwork image to R2 storage.';
     if (!myPrice || Number(myPrice) <= 0) {
       newErrors.price = 'Valid base price is required.';
     }
@@ -93,24 +190,48 @@ export const UploadArtworkScreen: React.FC = () => {
     setErrors({});
     setLoading(true);
 
-    setTimeout(() => {
-      addArtwork({
+    try {
+      const payload = {
         title,
         medium: selectedMedium === 'Other' ? customMedium || 'Mixed Media' : selectedMedium,
         dimensions,
-        price: sellingPrice, // Save calculated final selling price containing GST
-        status: 'live',
-        image: 'https://images.unsplash.com/photo-1579783922594-0b68f440675b?w=600&auto=format&fit=crop&q=80',
-        description: description || `An organic authentic handicraft masterpiece representing "${title}" handcrafted by Sunita Devi using traditional materials in the typical KalaSetu style.`,
+        price: sellingPrice,
+        status: artworkToEdit ? artworkToEdit.status : 'live',
+        image: uploadedImageUrls[0],
+        images: uploadedImageUrls,
+        description: description || `An organic authentic handicraft masterpiece representing "${title}".`,
         category: selectedCategory,
         authentic: true,
-        inStock: true
-      });
+        inStock: artworkToEdit ? artworkToEdit.inStock : true
+      };
+
+      if (artworkToEdit) {
+        await updateArtwork(artworkToEdit.id, payload);
+        setLoading(false);
+        if (Platform.OS === 'web') {
+          alert('Your artwork has been successfully updated!');
+          navigate('ArtworkGallery');
+        } else {
+          Alert.alert('Success', 'Your artwork has been successfully updated!', [
+            { text: 'Great', onPress: () => navigate('ArtworkGallery') }
+          ]);
+        }
+      } else {
+        await addArtwork(payload);
+        setLoading(false);
+        if (Platform.OS === 'web') {
+          alert('Your artwork has been successfully published!');
+          navigate('Dashboard');
+        } else {
+          Alert.alert('Success', 'Your artwork has been successfully published with real R2 storage!', [
+            { text: 'Great', onPress: () => navigate('Dashboard') }
+          ]);
+        }
+      }
+    } catch (err: any) {
       setLoading(false);
-      Alert.alert('Success', `Your artwork has been successfully listed at ₹${sellingPrice.toLocaleString('en-IN')} (including 5% GST)!`, [
-        { text: 'Great', onPress: () => navigate('Dashboard') }
-      ]);
-    }, 1200);
+      Alert.alert('Error', err.message || 'Failed to save artwork.');
+    }
   };
 
   return (
@@ -121,7 +242,7 @@ export const UploadArtworkScreen: React.FC = () => {
           <TouchableOpacity style={styles.backBtn} onPress={goBack} activeOpacity={0.8}>
             <Text style={styles.headerIcon}>◀</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Upload Artwork</Text>
+          <Text style={styles.headerTitle}>{artworkToEdit ? 'Edit Artwork' : 'Upload Artwork'}</Text>
           <View style={styles.headerEmpty} />
         </View>
       </SafeAreaView>
@@ -130,19 +251,67 @@ export const UploadArtworkScreen: React.FC = () => {
         
         {/* Image upload preview and guidelines */}
         <View style={styles.mediaCard}>
-          <TouchableOpacity style={styles.mediaFrame} activeOpacity={0.85}>
-            <Text style={styles.mediaFrameIcon}>📸</Text>
-            <Text style={styles.mediaFrameTitle}>Upload Artwork Image</Text>
-            <Text style={styles.mediaFrameSubtitle}>Tap to browse gallery or capture</Text>
-          </TouchableOpacity>
+          <Text style={styles.fieldLabel}>ARTWORK IMAGES ({uploadedImageUrls.length} Uploaded)</Text>
+
+          {uploadedImageUrls.length > 0 ? (
+            <View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                {uploadedImageUrls.map((url, index) => (
+                  <View key={index} style={{ marginRight: 12, position: 'relative', width: 120, height: 120 }}>
+                    <Image source={{ uri: url }} style={{ width: 120, height: 120, borderRadius: Spacing.borderRadiusMd, borderWidth: 1, borderColor: Colors.border }} resizeMode="cover" />
+                    <View style={{ position: 'absolute', top: 4, left: 4, backgroundColor: index === 0 ? Colors.primary : 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                      <Text style={{ color: Colors.white, fontSize: 10, fontWeight: 'bold' }}>{index === 0 ? 'Main Photo' : `#${index + 1}`}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveImage(index)}
+                      style={{ position: 'absolute', top: 4, right: 4, backgroundColor: Colors.danger, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Text style={{ color: Colors.white, fontSize: 12, fontWeight: 'bold' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+              
+              <TouchableOpacity 
+                style={[styles.mediaFrame, { height: 60, flexDirection: 'row', backgroundColor: '#FAF7F2', borderColor: Colors.primary }]} 
+                activeOpacity={0.85}
+                onPress={handlePickAndUploadImage}
+              >
+                {uploadingImage ? (
+                  <Text style={styles.mediaFrameTitle}>Uploading to R2 Storage...</Text>
+                ) : (
+                  <Text style={styles.mediaFrameTitle}>+ Add More Images / Angles to R2</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity 
+              style={[styles.mediaFrame]} 
+              activeOpacity={0.85}
+              onPress={handlePickAndUploadImage}
+            >
+              {uploadingImage ? (
+                <Text style={styles.mediaFrameTitle}>Uploading to R2 Storage...</Text>
+              ) : (
+                <>
+                  <Text style={styles.mediaFrameIcon}>📸</Text>
+                  <Text style={styles.mediaFrameTitle}>Upload Artwork Images to R2</Text>
+                  <Text style={styles.mediaFrameSubtitle}>Tap to select multiple images/angles from your device</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {errors.image ? <Text style={[styles.errorText, { marginTop: 8, textAlign: 'center' }]}>{errors.image}</Text> : null}
 
           <View style={styles.guidelinesCard}>
-            <Text style={styles.guidelinesTitle}>📸 Image Guidelines (High Quality)</Text>
+            <Text style={styles.guidelinesTitle}>📸 Multi-Image Guidelines (Cloudflare R2 Direct)</Text>
+            <Text style={styles.guidelinesItem}>• Upload as many images as you like (Front, Angles, Close-ups, Signature)!</Text>
             <Text style={styles.guidelinesItem}>• Formats: JPG, PNG, WEBP only</Text>
-            <Text style={styles.guidelinesItem}>• Quality: High resolution (Min 2000 x 2000px)</Text>
-            <Text style={styles.guidelinesItem}>• Composition: Well-lit, centered, crop borders</Text>
+            <Text style={styles.guidelinesItem}>• Storage: Direct high-performance Cloudflare R2 storage</Text>
           </View>
         </View>
+
 
         {/* Form Fields Card */}
         <View style={styles.formCard}>
@@ -311,7 +480,7 @@ export const UploadArtworkScreen: React.FC = () => {
           </View>
 
           <Button
-            title={loading ? 'Submitting...' : 'Submit Artwork for Review'}
+            title={loading ? 'Submitting...' : (artworkToEdit ? 'Update Artwork' : 'Submit Artwork for Review')}
             onPress={handleUpload}
             loading={loading}
             style={styles.submitBtn}
@@ -368,6 +537,68 @@ export const UploadArtworkScreen: React.FC = () => {
                 <Text style={styles.modalSubmitBtnText}>Submit Request</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      )}
+
+      {/* Upload Options Modal for Mobile & Web */}
+      {showPickerModal && (
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalBoxTitle}>📸 Add Artwork Image</Text>
+            
+            {!showUrlInput ? (
+              <View style={{ gap: 12 }}>
+                <TouchableOpacity
+                  style={{ backgroundColor: Colors.primary, paddingVertical: 14, paddingHorizontal: 16, borderRadius: Spacing.borderRadiusMd, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}
+                  onPress={handlePickFromGallery}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ color: Colors.white, fontSize: 16, fontWeight: 'bold' }}>📱 Choose from Phone Gallery</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ backgroundColor: Colors.inputBg, borderWidth: 1, borderColor: Colors.border, paddingVertical: 14, paddingHorizontal: 16, borderRadius: Spacing.borderRadiusMd, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}
+                  onPress={() => setShowUrlInput(true)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ color: Colors.textPrimary, fontSize: 15, fontWeight: 'bold' }}>🔗 Enter Web Image URL</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ marginTop: 8, paddingVertical: 10, alignItems: 'center' }}
+                  onPress={() => setShowPickerModal(false)}
+                >
+                  <Text style={{ color: Colors.textMuted, fontSize: 14, fontWeight: 'medium' }}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View>
+                <Text style={styles.modalInputLabel}>Enter Direct Image URL</Text>
+                <TextInput
+                  style={[styles.modalTextEntry, { height: 46, marginBottom: 12 }]}
+                  placeholder="https://example.com/photo.jpg"
+                  placeholderTextColor={Colors.textMuted}
+                  value={urlInput}
+                  onChangeText={setUrlInput}
+                  autoCapitalize="none"
+                />
+                <View style={styles.modalBtnRow}>
+                  <TouchableOpacity 
+                    style={styles.modalCancelBtn}
+                    onPress={() => setShowUrlInput(false)}
+                  >
+                    <Text style={styles.modalCancelBtnText}>Back</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={styles.modalSubmitBtn}
+                    onPress={handleAddUrlSubmit}
+                  >
+                    <Text style={styles.modalSubmitBtnText}>Add Image</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
           </View>
         </View>
       )}

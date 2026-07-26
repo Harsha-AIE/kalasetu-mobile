@@ -9,8 +9,12 @@ import { useReviewStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 export const RateReviewScreen: React.FC = () => {
-  const { goBack, navigate } = useAppNavigation();
+  const { goBack, navigate, params } = useAppNavigation();
   const addReview = useReviewStore((state: any) => state.addReview);
+
+  const artworkId = params?.artworkId || '';
+  const artworkTitle = params?.artworkTitle || 'Artwork';
+  const artistName = params?.artistName || 'Artist';
 
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
@@ -29,7 +33,7 @@ export const RateReviewScreen: React.FC = () => {
     setLoading(true);
 
     setTimeout(() => {
-      addReview('art-2', 'Madhubani Tree of Life', rating, comment);
+      addReview(artworkId, artworkTitle, rating, comment);
       setLoading(false);
       Alert.alert(
         'Review Submitted', 
@@ -65,8 +69,8 @@ export const RateReviewScreen: React.FC = () => {
               <Text style={styles.avatarEmoji}>🎨</Text>
             </View>
             <View style={styles.productDetails}>
-              <Text style={styles.artworkTitle}>Madhubani Tree of Life</Text>
-              <Text style={styles.artworkArtist}>Artist: Sunita Devi</Text>
+              <Text style={styles.artworkTitle}>{artworkTitle}</Text>
+              <Text style={styles.artworkArtist}>Artist: {artistName}</Text>
             </View>
           </View>
         </View>

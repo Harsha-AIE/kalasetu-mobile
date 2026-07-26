@@ -6,6 +6,7 @@ export type ConsumerScreen =
   | 'Details' 
   | 'Cart' 
   | 'Checkout' 
+  | 'OrdersList'
   | 'TrackOrder'
   | 'Discover';
 

@@ -4,7 +4,7 @@ import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
 import { Badge } from '../../components/Badge';
-import { useFinanceStore, usePortfolioStore } from '../../store';
+import { useFinanceStore, usePortfolioStore, useArtistOrderStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 type HistoryTab = 'Earnings' | 'PayoutHistory';
@@ -13,8 +13,11 @@ export const EarningsPayoutsScreen: React.FC = () => {
   const { goBack, navigate } = useAppNavigation();
   const { balance, pendingBalance, transactions, withdrawFunds } = useFinanceStore();
   const { stats } = usePortfolioStore();
+  const { orders } = useArtistOrderStore();
   const [activeTab, setActiveTab] = useState<HistoryTab>('Earnings');
   const [loading, setLoading] = useState(false);
+
+  const artEmojis = ['🎨', '🕉️', '🦚', '🌺', '🪷', '✨', '🏺'];
 
   const handleWithdrawal = () => {
     if (balance <= 0) {
@@ -126,44 +129,33 @@ export const EarningsPayoutsScreen: React.FC = () => {
           <View style={styles.listContainer}>
             <Text style={styles.listHeading}>Recent Sales Logs</Text>
             
-            <View style={styles.ledgerRow}>
-              <Text style={styles.ledgerBullet}>🎨</Text>
-              <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Tree of Life (Madhubani)</Text>
-                <Text style={styles.ledgerDate}>Sold to Arjun Sharma on Oct 24, 2023</Text>
-                <Text style={styles.commissionText}>Price Breakdown: ₹14,285 Base + ₹715 (5% GST)</Text>
+            {orders.length === 0 ? (
+              <View style={styles.ledgerRow}>
+                <Text style={styles.ledgerDetails}>
+                  <Text style={styles.ledgerDate}>No sales yet. Your orders will appear here.</Text>
+                </Text>
               </View>
-              <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹15,000</Text>
-                <Text style={styles.netLabel}>Total Selling Price</Text>
-              </View>
-            </View>
-
-            <View style={styles.ledgerRow}>
-              <Text style={styles.ledgerBullet}>🕉️</Text>
-              <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Eternal Mandala</Text>
-                <Text style={styles.ledgerDate}>Sold to Vikram Singh on Oct 24, 2023</Text>
-                <Text style={styles.commissionText}>Price Breakdown: ₹11,428 Base + ₹572 (5% GST)</Text>
-              </View>
-              <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹12,000</Text>
-                <Text style={styles.netLabel}>Total Selling Price</Text>
-              </View>
-            </View>
-
-            <View style={styles.ledgerRow}>
-              <Text style={styles.ledgerBullet}>🦚</Text>
-              <View style={styles.ledgerDetails}>
-                <Text style={styles.ledgerTitle}>Gulmohar Bloom Print</Text>
-                <Text style={styles.ledgerDate}>Sold to Priya Iyer on Oct 22, 2023</Text>
-                <Text style={styles.commissionText}>Price Breakdown: ₹8,095 Base + ₹405 (5% GST)</Text>
-              </View>
-              <View style={styles.ledgerRight}>
-                <Text style={styles.earningsAmount}>+ ₹8,500</Text>
-                <Text style={styles.netLabel}>Total Selling Price</Text>
-              </View>
-            </View>
+            ) : (
+              orders.map((order: any, index: number) => {
+                const gst = Math.round(order.price * 0.05);
+                const base = order.price - gst;
+                const buyerName = order.shippingAddress?.fullName || 'Customer';
+                return (
+                  <View key={order.id} style={styles.ledgerRow}>
+                    <Text style={styles.ledgerBullet}>{artEmojis[index % artEmojis.length]}</Text>
+                    <View style={styles.ledgerDetails}>
+                      <Text style={styles.ledgerTitle}>{order.artworkTitle}</Text>
+                      <Text style={styles.ledgerDate}>Sold to {buyerName} on {order.date}</Text>
+                      <Text style={styles.commissionText}>Price Breakdown: ₹{base.toLocaleString('en-IN')} Base + ₹{gst.toLocaleString('en-IN')} (5% GST)</Text>
+                    </View>
+                    <View style={styles.ledgerRight}>
+                      <Text style={styles.earningsAmount}>+ ₹{order.price.toLocaleString('en-IN')}</Text>
+                      <Text style={styles.netLabel}>Total Selling Price</Text>
+                    </View>
+                  </View>
+                );
+              })
+            )}
           </View>
         ) : (
           /* Payout history list */

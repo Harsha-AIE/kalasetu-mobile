@@ -36,18 +36,18 @@ export const MyOrdersScreen: React.FC = () => {
     if (matched) {
       setPreviewArtwork(matched);
     } else {
-      // Fallback fallback details if artwork was deleted or is mock-only
+      // Generic fallback if artwork was deleted
       setPreviewArtwork({
         title: artworkTitle,
-        image: 'https://images.unsplash.com/photo-1580136579312-94651dfd596d?w=600&auto=format&fit=crop&q=80',
-        price: 15000,
-        medium: 'Handmade paper, Natural Pigments',
-        dimensions: '22 x 30 inches',
-        category: 'Folk Art',
-        description: 'Original authentic Madhubani hand-canvased art representing folklore tree of life motifs with deep regional heritage.',
+        image: 'https://images.unsplash.com/photo-1579783922594-0b68f440675b?w=600&auto=format&fit=crop&q=80',
+        price: 0,
+        medium: 'Unknown',
+        dimensions: 'Unknown',
+        category: 'Art',
+        description: 'This artwork is no longer available in the portfolio.',
         authentic: true,
-        inStock: true,
-        artistName: 'Sunita Devi'
+        inStock: false,
+        artistName: 'Artist'
       });
     }
   };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, TextInput, Text, StyleSheet, TextInputProps, ViewStyle } from 'react-native';
+import { View, TextInput, Text, StyleSheet, TextInputProps, ViewStyle, TouchableOpacity } from 'react-native';
 import { Colors } from '../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../shared/src/theme/typography';
@@ -17,9 +17,11 @@ export const Input: React.FC<InputProps> = ({
   onFocus,
   onBlur,
   style,
+  secureTextEntry,
   ...props
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+  const [isSecure, setIsSecure] = useState(!!secureTextEntry);
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -43,7 +45,17 @@ export const Input: React.FC<InputProps> = ({
             if (onBlur) onBlur(e);
           }}
           {...props}
+          secureTextEntry={isSecure}
         />
+        {secureTextEntry && (
+          <TouchableOpacity
+            style={styles.eyeIconContainer}
+            onPress={() => setIsSecure(!isSecure)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.eyeIcon}>{isSecure ? '👁️' : '🙈'}</Text>
+          </TouchableOpacity>
+        )}
       </View>
       {error && <Text style={styles.errorText}>{error}</Text>}
     </View>
@@ -69,7 +81,8 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.borderRadiusMd,
     paddingHorizontal: Spacing.md,
     height: 52,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   focused: {
     borderColor: Colors.primary,
@@ -82,8 +95,19 @@ const styles = StyleSheet.create({
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.body,
     color: Colors.textPrimary,
-    width: '100%',
+    flex: 1,
     padding: 0,
+    height: '100%',
+  },
+  eyeIconContainer: {
+    paddingLeft: Spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+    height: '100%',
+  },
+  eyeIcon: {
+    fontSize: 16,
+    color: Colors.textMuted,
   },
   errorText: {
     fontFamily: Typography.families.sans,

@@ -10,6 +10,7 @@ import { DetailsScreen } from './src/features/details/DetailsScreen';
 import { CartScreen } from './src/features/cart/CartScreen';
 import { CheckoutScreen } from './src/features/checkout/CheckoutScreen';
 import { TrackOrderScreen } from './src/features/orders/TrackOrderScreen';
+import { OrdersListScreen } from './src/features/orders/OrdersListScreen';
 import { DiscoverScreen } from './src/features/explore/DiscoverScreen';
 
 const AppContent: React.FC = () => {
@@ -28,6 +29,8 @@ const AppContent: React.FC = () => {
         return <CartScreen />;
       case 'Checkout':
         return <CheckoutScreen />;
+      case 'OrdersList':
+        return <OrdersListScreen />;
       case 'TrackOrder':
         return <TrackOrderScreen />;
       case 'Discover':
@@ -67,3 +70,5 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
 });
+
+// Refresh TS

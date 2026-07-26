@@ -9,14 +9,22 @@ import { useArtistAuthStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 export const AuthScreen: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'login' | 'signup'>('login');
+  const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
   const login = useArtistAuthStore((state: any) => state.login);
+  const register = useArtistAuthStore((state: any) => state.register);
   const { reset } = useAppNavigation();
 
-  const handleAuth = () => {
+  const handleAuth = async () => {
+    if (activeTab === 'signup' && !name.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
     if (!phone) {
       setError('Please enter your mobile number.');
       return;
@@ -29,10 +37,25 @@ export const AuthScreen: React.FC = () => {
       setError('Please enter your password.');
       return;
     }
+    if (activeTab === 'signup' && password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
 
     setError('');
-    login(phone);
-    reset('Dashboard');
+    setLoading(true);
+    try {
+      if (activeTab === 'signup') {
+        await register(phone, password, name);
+      } else {
+        await login(phone, password);
+      }
+      setLoading(false);
+      reset('Dashboard');
+    } catch (err: any) {
+      setLoading(false);
+      setError(err.message || 'Authentication failed. Please check backend connection.');
+    }
   };
 
   return (
@@ -45,13 +68,35 @@ export const AuthScreen: React.FC = () => {
         <Text style={styles.logoSubtitle}>ARTIST WORKSPACE</Text>
       </View>
 
+      {/* Tabs */}
       <View style={styles.tabContainer}>
-        <View style={styles.activeTab}>
-          <Text style={styles.activeTabText}>Artist Sign In</Text>
-        </View>
+        <TouchableOpacity 
+          style={[styles.tab, activeTab === 'login' && styles.activeTab]}
+          onPress={() => { setActiveTab('login'); setError(''); }}
+        >
+          <Text style={[styles.tabText, activeTab === 'login' && styles.activeTabText]}>Sign In</Text>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={[styles.tab, activeTab === 'signup' && styles.activeTab]}
+          onPress={() => { setActiveTab('signup'); setError(''); }}
+        >
+          <Text style={[styles.tabText, activeTab === 'signup' && styles.activeTabText]}>Sign Up</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.formCard}>
+        {activeTab === 'signup' && (
+          <Input
+            label="FULL NAME"
+            placeholder="Enter your full name"
+            value={name}
+            onChangeText={(val: string) => {
+              setName(val);
+              setError('');
+            }}
+          />
+        )}
+
         <Input
           label="PHONE NUMBER"
           placeholder="Enter mobile number"
@@ -66,7 +111,7 @@ export const AuthScreen: React.FC = () => {
 
         <Input
           label="PASSWORD"
-          placeholder="Enter password"
+          placeholder={activeTab === 'signup' ? "Create a password (min 6 chars)" : "Enter password"}
           secureTextEntry
           value={password}
           onChangeText={(val: string) => {
@@ -77,16 +122,20 @@ export const AuthScreen: React.FC = () => {
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-        <TouchableOpacity style={styles.forgotButton}>
-          <Text style={styles.forgotText}>Forgot Password?</Text>
-        </TouchableOpacity>
+        {activeTab === 'login' && (
+          <TouchableOpacity style={styles.forgotButton}>
+            <Text style={styles.forgotText}>Forgot Password?</Text>
+          </TouchableOpacity>
+        )}
 
         <Button
-          title="Continue"
+          title={loading ? "Connecting..." : (activeTab === 'signup' ? "Create Account" : "Sign In")}
           onPress={handleAuth}
+          loading={loading}
           style={styles.submitBtn}
         />
       </View>
+
 
       <View style={styles.supportNote}>
         <Text style={styles.supportNoteText}>
@@ -142,27 +191,35 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   tabContainer: {
+    flexDirection: 'row',
     backgroundColor: Colors.border,
     borderRadius: Spacing.borderRadiusMd,
     padding: Spacing.xs,
     marginBottom: Spacing.xl,
   },
-  activeTab: {
-    backgroundColor: Colors.white,
+  tab: {
+    flex: 1,
     paddingVertical: Spacing.md,
     alignItems: 'center',
     borderRadius: Spacing.borderRadiusSm * 1.5,
+  },
+  activeTab: {
+    backgroundColor: Colors.white,
     shadowColor: Colors.cardShadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
   },
-  activeTabText: {
+  tabText: {
     fontFamily: Typography.families.sans,
     fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.bold,
+    fontWeight: Typography.weights.semibold,
+    color: Colors.textSecondary,
+  },
+  activeTabText: {
     color: Colors.primary,
+    fontWeight: Typography.weights.bold,
   },
   formCard: {
     backgroundColor: Colors.white,

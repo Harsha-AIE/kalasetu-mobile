@@ -11,6 +11,7 @@ const { width } = Dimensions.get('window');
 
 export const DashboardScreen: React.FC = () => {
   const artistName = useArtistAuthStore((state: any) => state.artistName);
+  const user = useArtistAuthStore((state: any) => state.user);
   const logout = useArtistAuthStore((state: any) => state.logout);
   
   const { artworks, stats } = usePortfolioStore();
@@ -95,14 +96,14 @@ export const DashboardScreen: React.FC = () => {
             <View style={styles.profileHeader}>
               <View style={styles.avatarWrapper}>
                 <Image 
-                  source={{ uri: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80' }} 
+                  source={{ uri: user?.avatar || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80' }} 
                   style={styles.avatar} 
                 />
                 <View style={styles.onlineIndicator} />
               </View>
               <View style={styles.profileInfo}>
                 <Text style={styles.artistName}>{artistName}</Text>
-                <Text style={styles.artistTitle}>Master Folk Artisan</Text>
+                <Text style={styles.artistTitle}>Artist</Text>
                 
                 <View style={styles.statsRow}>
                   <View style={styles.statBlock}>
@@ -111,29 +112,16 @@ export const DashboardScreen: React.FC = () => {
                   </View>
                   <View style={styles.statDivider} />
                   <View style={styles.statBlock}>
-                    <Text style={styles.statNumber}>★ 4.9</Text>
-                    <Text style={styles.statLabel}>Rating</Text>
+                    <Text style={styles.statNumber}>{orders.length}</Text>
+                    <Text style={styles.statLabel}>Orders</Text>
                   </View>
                 </View>
               </View>
             </View>
 
             <Text style={styles.bioText}>
-              Traditional Madhubani artisan with 15+ years experience. Dedicated to preserving ancient Mithila painting styles and translating heritage folklore into premium modern canvas collections.
+              Welcome to your KalaSetu Artist workspace. Upload your artworks, manage orders, and track your earnings — all in one place.
             </Text>
-
-            {/* Profile Tags */}
-            <View style={styles.profileTagsContainer}>
-              <View style={styles.profileTag}>
-                <Text style={styles.profileTagText}>📍 Madhubani, Bihar</Text>
-              </View>
-              <View style={styles.profileTag}>
-                <Text style={styles.profileTagText}>🗣️ Hindi, Maithili</Text>
-              </View>
-              <View style={styles.profileTag}>
-                <Text style={styles.profileTagText}>🎨 Folk, Traditional</Text>
-              </View>
-            </View>
           </View>
         </View>
 
@@ -156,7 +144,7 @@ export const DashboardScreen: React.FC = () => {
           >
             {artworks.slice(0, 6).map((art: any) => (
               <View key={art.id} style={styles.carouselCard}>
-                <Image source={{ uri: art.image }} style={styles.carouselImage} />
+                <Image source={{ uri: art.image }} style={styles.carouselImage} resizeMode="contain" />
                 
                 {/* Transparent Description Glassy Overlay */}
                 <View style={styles.glassyOverlay}>
@@ -546,9 +534,13 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   carouselImage: {
-    width: '100%',
-    height: '100%',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: Colors.inputBg,
+    borderRadius: Spacing.borderRadiusLg,
   },
   glassyOverlay: {
     position: 'absolute',

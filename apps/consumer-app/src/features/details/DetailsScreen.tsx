@@ -3,36 +3,18 @@ import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, SafeAreaVi
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
-import { MOCK_ARTWORKS, MOCK_REVIEWS } from '../../../../../shared/src/utils/mockData';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
-import { useCartStore } from '../../store';
+import { useCartStore, useExploreStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
-// Mock Artists for detail view lookup
-const ARTIST_DB: Record<string, { name: string; avatar: string; rating: number; location: string; specialty: string; bio: string }> = {
-  'artist-1': {
-    name: 'Sunita Devi',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-    rating: 4.9,
-    location: 'Madhubani, Bihar',
-    specialty: 'Madhubani & Mithila Painting',
-    bio: 'National Award-winning Mithila artisan with 24 years of experience preserving tribal organic pigments.'
-  },
-  'artist-2': {
-    name: 'Rajesh Kumar',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    rating: 4.8,
-    location: 'Puri, Odisha',
-    specialty: 'Pattachitra Canvas Art',
-    bio: 'Dedicated to temple art traditions, preparing custom canvases using cotton fabric, tamarind seeds, and chalk.'
-  }
-};
+
 
 export const DetailsScreen: React.FC = () => {
   const { params, goBack, navigate } = useAppNavigation();
   const [isLiked, setIsLiked] = useState(false);
   const [loadingCart, setLoadingCart] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   
   // Customization states
   const [showCustomModal, setShowCustomModal] = useState(false);
@@ -43,16 +25,35 @@ export const DetailsScreen: React.FC = () => {
   const [showAddedModal, setShowAddedModal] = useState(false);
   
   const addToCart = useCartStore(state => state.addToCart);
+  const { artworks } = useExploreStore();
   
-  const artworkId = params?.artworkId || 'art-2';
-  const artwork = MOCK_ARTWORKS.find(art => art.id === artworkId) || MOCK_ARTWORKS[1];
-  const artist = ARTIST_DB[artwork.artistId] || {
+  const artworkId = params?.artworkId;
+  const foundArtwork = artworks.find(art => art.id === artworkId) || artworks[0];
+  const artwork = foundArtwork || {
+    id: '',
+    title: 'Artwork Unavailable',
+    artistId: '',
+    artistName: 'Unknown Artist',
+    medium: 'Unknown',
+    dimensions: 'Unknown',
+    price: 0,
+    status: 'live' as const,
+    image: 'https://images.unsplash.com/photo-1579783922594-0b68f440675b?w=600',
+    description: 'This artwork is no longer available.',
+    category: 'Art',
+    authentic: false,
+    inStock: false
+  };
+
+  const galleryImages = (artwork.images && artwork.images.length > 0) ? artwork.images : [artwork.image];
+
+  const artist = {
     name: artwork.artistName,
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    rating: 4.8,
+    rating: artwork.rating || 0,
     location: 'India',
-    specialty: 'Folk Artistry',
-    bio: 'Master craftsman dedicated to reviving traditional Indian art forms.'
+    specialty: artwork.category,
+    bio: `Artist specializing in ${artwork.category} artworks.`
   };
 
   const handleShare = async () => {
@@ -135,8 +136,56 @@ export const DetailsScreen: React.FC = () => {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Main Artwork Image */}
-        <Image source={{ uri: artwork.image }} style={styles.mainImage} />
+        {/* Main Artwork Image Carousel */}
+        <View style={{ position: 'relative', width: '100%', height: 340, backgroundColor: Colors.inputBg }}>
+          <Image source={{ uri: galleryImages[activeImageIndex] || artwork.image }} style={styles.mainImage} resizeMode="contain" />
+          
+          {galleryImages.length > 1 && (
+            <>
+              {/* Left Arrow */}
+              <TouchableOpacity
+                onPress={() => setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : galleryImages.length - 1))}
+                style={{ position: 'absolute', left: 12, top: '45%', backgroundColor: 'rgba(0,0,0,0.5)', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ color: Colors.white, fontSize: 16, fontWeight: 'bold' }}>◀</Text>
+              </TouchableOpacity>
+
+              {/* Right Arrow */}
+              <TouchableOpacity
+                onPress={() => setActiveImageIndex((prev) => (prev < galleryImages.length - 1 ? prev + 1 : 0))}
+                style={{ position: 'absolute', right: 12, top: '45%', backgroundColor: 'rgba(0,0,0,0.5)', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ color: Colors.white, fontSize: 16, fontWeight: 'bold' }}>▶</Text>
+              </TouchableOpacity>
+
+              {/* Counter Pill */}
+              <View style={{ position: 'absolute', bottom: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                <Text style={{ color: Colors.white, fontSize: 11, fontWeight: 'bold' }}>📷 {activeImageIndex + 1} / {galleryImages.length}</Text>
+              </View>
+            </>
+          )}
+        </View>
+
+        {/* Thumbnail Selector Bar if multiple images */}
+        {galleryImages.length > 1 && (
+          <View style={{ backgroundColor: Colors.white, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.xl, borderBottomWidth: 1, borderColor: Colors.border }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {galleryImages.map((imgUrl, idx) => {
+                const isSelected = idx === activeImageIndex;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    onPress={() => setActiveImageIndex(idx)}
+                    activeOpacity={0.8}
+                    style={{ marginRight: 10, borderWidth: 2, borderColor: isSelected ? Colors.primary : Colors.border, borderRadius: Spacing.borderRadiusSm, overflow: 'hidden' }}
+                  >
+                    <Image source={{ uri: imgUrl }} style={{ width: 54, height: 54 }} resizeMode="cover" />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
 
         {/* Info Wrapper */}
         <View style={styles.infoWrapper}>
@@ -220,11 +269,13 @@ export const DetailsScreen: React.FC = () => {
 
           {/* Customer Reviews Section */}
           <Text style={styles.sectionHeading}>COLLECTOR RATINGS & REVIEWS</Text>
-          {MOCK_REVIEWS.map(review => (
+          {[
+            { id: 'r1', user: 'Verified Collector', comment: 'Spectacular quality! Arrived safely in museum packaging.', createdAt: 'Jun 22, 2026' }
+          ].map(review => (
             <View key={review.id} style={styles.reviewItem}>
               <View style={styles.reviewHeader}>
                 <View>
-                  <Text style={styles.reviewUserText}>Arjun Sharma</Text>
+                  <Text style={styles.reviewUserText}>{review.user}</Text>
                   <Text style={styles.reviewVerifyText}>✓ Verified Purchase</Text>
                 </View>
                 <Text style={styles.reviewStars}>★ ★ ★ ★ ★</Text>

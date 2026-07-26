@@ -13,12 +13,18 @@ export const AuthScreen: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
   const login = useUserStore(state => state.login);
+  const register = useUserStore(state => state.register);
   const { reset } = useAppNavigation();
 
-  const handleAuth = () => {
+  const handleAuth = async () => {
+    if (activeTab === 'signup' && !name.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
     if (!phone) {
       setError('Please enter your mobile number.');
       return;
@@ -31,12 +37,27 @@ export const AuthScreen: React.FC = () => {
       setError('Please enter your password.');
       return;
     }
+    if (activeTab === 'signup' && password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
 
     setError('');
-    // Successful login simulation
-    login(phone, activeTab === 'signup' ? name || 'Arjun Sharma' : 'Arjun Sharma');
-    reset('Home');
+    setLoading(true);
+    try {
+      if (activeTab === 'signup') {
+        await register(phone, password, name);
+      } else {
+        await login(phone, password);
+      }
+      setLoading(false);
+      reset('Home');
+    } catch (err: any) {
+      setLoading(false);
+      setError(err.message || 'Authentication failed. Check backend server connection.');
+    }
   };
+
 
   return (
     <ScrollView contentContainerStyle={styles.scrollContainer} style={styles.container}>
@@ -90,7 +111,7 @@ export const AuthScreen: React.FC = () => {
 
         <Input
           label="PASSWORD"
-          placeholder="Enter password"
+          placeholder={activeTab === 'signup' ? "Create a password (min 6 chars)" : "Enter password"}
           secureTextEntry
           value={password}
           onChangeText={(val) => {
@@ -108,8 +129,9 @@ export const AuthScreen: React.FC = () => {
         )}
 
         <Button
-          title="Continue"
+          title={loading ? "Connecting..." : (activeTab === 'signup' ? "Create Account" : "Sign In")}
           onPress={handleAuth}
+          loading={loading}
           style={styles.submitBtn}
         />
       </View>

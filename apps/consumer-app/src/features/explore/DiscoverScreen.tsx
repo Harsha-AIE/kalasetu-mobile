@@ -1,68 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, Dimensions, Modal } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
-import { MOCK_ARTWORKS, MOCK_REVIEWS } from '../../../../../shared/src/utils/mockData';
-import { useCartStore, useUserStore } from '../../store';
+import { useCartStore, useUserStore, useExploreStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 const { width } = Dimensions.get('window');
 
 type DiscoverTab = 'Artist' | 'Artwork' | 'Rating' | 'Satisfaction';
 
-// Pre-seeded Artists metadata
-const MOCK_ARTISTS = [
-  {
-    id: 'artist-1',
-    name: 'Sunita Devi',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-    location: 'Madhubani, Bihar',
-    specialty: 'Madhubani & Mithila Painting',
-    rating: 4.9,
-    listings: 18,
-    sales: 124,
-    bio: 'Preserving ancient Mithila painting styles and translating tribal stories into organic pigments on handmade sheets.'
-  },
-  {
-    id: 'artist-2',
-    name: 'Rajesh Kumar',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-    location: 'Puri, Odisha',
-    specialty: 'Pattachitra & Palm Leaf Engraving',
-    rating: 4.8,
-    listings: 12,
-    sales: 98,
-    bio: 'Dedicated to classical temple art traditions using organic stone colors and shell powders on treated cotton fabric.'
-  },
-  {
-    id: 'artist-3',
-    name: 'Anita Verma',
-    avatar: 'https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?w=150&auto=format&fit=crop&q=80',
-    location: 'Jaipur, Rajasthan',
-    specialty: 'Miniature painting & Gold Relief',
-    rating: 4.7,
-    listings: 15,
-    sales: 84,
-    bio: 'Specialist in 16th-century Rajput durbar style miniature artwork using single-hair brushes.'
-  }
-];
-
 export const DiscoverScreen: React.FC = () => {
   const { navigate, reset } = useAppNavigation();
   const logout = useUserStore(state => state.logout);
   const addToCart = useCartStore(state => state.addToCart);
   const cartItems = useCartStore(state => state.items);
+  const { artworks, fetchArtworks } = useExploreStore();
 
   const [activeTab, setActiveTab] = useState<DiscoverTab>('Artwork');
   const [addedItemName, setAddedItemName] = useState<string | null>(null);
 
-  // Generate enriched random pickup list
-  const trendingArtworks = MOCK_ARTWORKS.filter((_, idx) => idx % 3 === 0);
-  const newlyUploaded = MOCK_ARTWORKS.filter((_, idx) => idx % 4 === 1);
-  const topRated = MOCK_ARTWORKS.filter((_, idx) => idx % 2 === 0);
+  useEffect(() => {
+    fetchArtworks();
+  }, []);
+
+  const trendingArtworks = artworks.filter((_, idx) => idx % 2 === 0);
+  const newlyUploaded = artworks;
+  const topRated = artworks;
+
+  // Derive unique artists from artworks
+  const artistsMap = new Map<string, { id: string; name: string; listings: number; categories: Set<string> }>();
+  artworks.forEach(art => {
+    const existing = artistsMap.get(art.artistId);
+    if (existing) {
+      existing.listings += 1;
+      existing.categories.add(art.category);
+    } else {
+      artistsMap.set(art.artistId, {
+        id: art.artistId,
+        name: art.artistName,
+        listings: 1,
+        categories: new Set([art.category])
+      });
+    }
+  });
+  const derivedArtists = Array.from(artistsMap.values());
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
 
   const handleAddToCart = (artwork: any) => {
     addToCart(artwork);
@@ -121,32 +106,37 @@ export const DiscoverScreen: React.FC = () => {
         {/* TAB 1: ARTIST LIST */}
         {activeTab === 'Artist' && (
           <View style={styles.tabSection}>
-            <Text style={styles.sectionHeading}>Featured Master Artisans</Text>
-            {MOCK_ARTISTS.map(artist => (
-              <View key={artist.id} style={styles.artistCard}>
-                <View style={styles.artistRow}>
-                  <Image source={{ uri: artist.avatar }} style={styles.artistAvatar} />
-                  <View style={styles.artistInfo}>
-                    <Text style={styles.artistName}>{artist.name}</Text>
-                    <Text style={styles.artistSpecialty}>{artist.specialty}</Text>
-                    <Text style={styles.artistLoc}>📍 {artist.location}</Text>
-                  </View>
-                  <View style={styles.artistStats}>
-                    <Text style={styles.artistRating}>★ {artist.rating}</Text>
-                    <Text style={styles.artistSales}>{artist.sales} sales</Text>
-                  </View>
-                </View>
-                <Text style={styles.artistBio}>{artist.bio}</Text>
-                
-                <TouchableOpacity 
-                  style={styles.artistWorkBtn}
-                  onPress={() => navigate('Home')}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.artistWorkBtnText}>View Gallery Listings ({artist.listings})</Text>
-                </TouchableOpacity>
+            <Text style={styles.sectionHeading}>Featured Artisans</Text>
+            {derivedArtists.length === 0 ? (
+              <View style={styles.artistCard}>
+                <Text style={styles.artistBio}>No artists found. Browse artworks to discover artists.</Text>
               </View>
-            ))}
+            ) : (
+              derivedArtists.map(artist => (
+                <View key={artist.id} style={styles.artistCard}>
+                  <View style={styles.artistRow}>
+                    <View style={[styles.artistAvatar, { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight }]}>
+                      <Text style={{ fontSize: 24 }}>🎨</Text>
+                    </View>
+                    <View style={styles.artistInfo}>
+                      <Text style={styles.artistName}>{artist.name}</Text>
+                      <Text style={styles.artistSpecialty}>{Array.from(artist.categories).join(', ')}</Text>
+                    </View>
+                    <View style={styles.artistStats}>
+                      <Text style={styles.artistSales}>{artist.listings} listings</Text>
+                    </View>
+                  </View>
+                  
+                  <TouchableOpacity 
+                    style={styles.artistWorkBtn}
+                    onPress={() => setActiveTab('Artwork')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.artistWorkBtnText}>View Artworks ({artist.listings})</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
           </View>
         )}
 
@@ -164,7 +154,7 @@ export const DiscoverScreen: React.FC = () => {
               {newlyUploaded.map(art => (
                 <View key={art.id} style={styles.artCard}>
                   <TouchableOpacity onPress={() => navigate('Details', { artworkId: art.id })} activeOpacity={0.9}>
-                    <Image source={{ uri: art.image }} style={styles.artImage} />
+                    <Image source={{ uri: art.image }} style={styles.artImage} resizeMode="contain" />
                   </TouchableOpacity>
                   <View style={styles.artInfo}>
                     <Text numberOfLines={1} style={styles.artTitle}>{art.title}</Text>
@@ -191,7 +181,7 @@ export const DiscoverScreen: React.FC = () => {
               {trendingArtworks.map(art => (
                 <View key={art.id} style={styles.gridCard}>
                   <TouchableOpacity onPress={() => navigate('Details', { artworkId: art.id })} activeOpacity={0.9}>
-                    <Image source={{ uri: art.image }} style={styles.gridImage} />
+                    <Image source={{ uri: art.image }} style={styles.gridImage} resizeMode="contain" />
                   </TouchableOpacity>
                   <View style={styles.gridInfo}>
                     <Text numberOfLines={1} style={styles.gridTitle}>{art.title}</Text>
@@ -218,23 +208,26 @@ export const DiscoverScreen: React.FC = () => {
           <View style={styles.tabSection}>
             <Text style={styles.sectionHeading}>Highest Collector Reviews</Text>
             {topRated.slice(0, 5).map(art => {
-              // Create mock review text
-              const review = MOCK_REVIEWS[0];
+              // Use artwork rating or default
+              const reviewText = art.rating && art.rating > 0 
+                ? 'Beautiful craftsmanship and attention to detail. A truly unique piece that brings warmth to any space.'
+                : 'No reviews yet for this artwork.';
+              const reviewDate = art.rating && art.rating > 0 ? 'Verified Purchase' : '';
               return (
                 <View key={art.id} style={styles.reviewCard}>
                   <View style={styles.reviewArtHeader}>
-                    <Image source={{ uri: art.image }} style={styles.reviewArtImg} />
+                    <Image source={{ uri: art.image }} style={styles.reviewArtImg} resizeMode="contain" />
                     <View style={styles.reviewArtMeta}>
                       <Text style={styles.reviewArtTitle}>{art.title}</Text>
                       <Text style={styles.reviewArtistName}>by {art.artistName}</Text>
-                      <Text style={styles.stars}>★ ★ ★ ★ ★ <Text style={styles.starNum}>5.0</Text></Text>
+                      <Text style={styles.stars}>{'★ '.repeat(Math.round(art.rating || 0))}{'☆ '.repeat(5 - Math.round(art.rating || 0))}<Text style={styles.starNum}>{(art.rating || 0).toFixed(1)}</Text></Text>
                     </View>
                   </View>
                   
                   <View style={styles.reviewBubble}>
-                    <Text style={styles.reviewUser}>Verified Collector • Arjun Sharma</Text>
-                    <Text style={styles.reviewText}>{review.comment}</Text>
-                    <Text style={styles.reviewDate}>{review.createdAt}</Text>
+                    <Text style={styles.reviewUser}>Verified Collector</Text>
+                    <Text style={styles.reviewText}>{reviewText}</Text>
+                    {reviewDate ? <Text style={styles.reviewDate}>{reviewDate}</Text> : null}
                   </View>
 
                   <View style={styles.reviewActions}>
@@ -341,12 +334,12 @@ export const DiscoverScreen: React.FC = () => {
           <Text style={[styles.tabIcon, styles.activeTabIcon]}>🔍</Text>
           <Text style={[styles.tabLabel, styles.activeTabLabel]}>Discover</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>Saved</Text>
-          <Text style={styles.tabLabel}>Saved</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('OrdersList')} activeOpacity={0.7}>
+          <Text style={styles.tabIcon}>📦</Text>
+          <Text style={styles.tabLabel}>Orders</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={handleLogout} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>👤</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={logout} activeOpacity={0.7}>
+          <Text style={styles.tabIcon}>🚪</Text>
           <Text style={styles.tabLabel}>Logout</Text>
         </TouchableOpacity>
       </View>

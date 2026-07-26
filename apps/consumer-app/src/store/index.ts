@@ -1,6 +1,8 @@
 import { create } from 'zustand';
-import { Artwork, Order, ShippingAddress, User, TrackingStep } from '../../../../shared/src/types';
-import { MOCK_ORDERS } from '../../../../shared/src/utils/mockData';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Artwork, Order, ShippingAddress, User } from '../../../../shared/src/types';
+import { apiRequest, setAuthToken } from '../../../../shared/src/utils/api';
 
 interface CartItem {
   artwork: Artwork;
@@ -55,7 +57,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   getShippingFee: () => {
     const subtotal = get().getSubtotal();
     if (subtotal === 0) return 0;
-    return subtotal > 30000 ? 500 : 1000; // Flat enterprise logic
+    return subtotal > 30000 ? 500 : 1000;
   },
 
   getTotal: () => {
@@ -66,102 +68,145 @@ export const useCartStore = create<CartState>((set, get) => ({
 interface UserState {
   user: User | null;
   isLoggedIn: boolean;
-  login: (phone: string, name?: string) => void;
+  token: string | null;
+  register: (phone: string, password: string, name: string) => Promise<void>;
+  login: (phone: string, password: string) => Promise<void>;
   logout: () => void;
 }
 
-export const useUserStore = create<UserState>((set) => ({
-  user: null,
-  isLoggedIn: false,
-  login: (phone: string, name = 'Arjun Sharma') => set({
-    isLoggedIn: true,
-    user: {
-      id: 'usr-123',
-      name,
-      phone,
-      role: 'consumer',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80'
+export const useUserStore = create<UserState>()(
+  persist(
+    (set) => ({
+      user: null,
+      isLoggedIn: false,
+      token: null,
+      register: async (phone: string, password: string, name: string) => {
+        const res = await apiRequest<{ user: User; token: string }>('/consumer/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ phone, password, name })
+        });
+        setAuthToken(res.token);
+        set({
+          user: res.user,
+          token: res.token,
+          isLoggedIn: true
+        });
+        useOrderStore.getState().fetchOrders();
+      },
+      login: async (phone: string, password: string) => {
+        const res = await apiRequest<{ user: User; token: string }>('/consumer/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ phone, password })
+        });
+        setAuthToken(res.token);
+        set({
+          user: res.user,
+          token: res.token,
+          isLoggedIn: true
+        });
+        useOrderStore.getState().fetchOrders();
+      },
+      logout: () => {
+        setAuthToken(null);
+        set({ user: null, isLoggedIn: false, token: null });
+        
+        // Clear other stores
+        useCartStore.setState({ items: [] });
+        useExploreStore.setState({ artworks: [], categories: [], loading: false });
+        useOrderStore.setState({ orders: [] });
+      }
+    }),
+    {
+      name: 'consumer-auth-storage',
+      storage: createJSONStorage(() => AsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        if (state?.token) {
+          setAuthToken(state.token);
+        }
+      }
     }
-  }),
-  logout: () => set({ user: null, isLoggedIn: false })
+  )
+);
+
+interface ExploreState {
+  artworks: Artwork[];
+  categories: string[];
+  loading: boolean;
+  fetchArtworks: (params?: { category?: string; search?: string }) => Promise<void>;
+  fetchCategories: () => Promise<void>;
+}
+
+export const useExploreStore = create<ExploreState>((set) => ({
+  artworks: [],
+  categories: [],
+  loading: false,
+
+  fetchArtworks: async (params) => {
+    set({ loading: true });
+    try {
+      let query = '';
+      if (params) {
+        const qParts = [];
+        if (params.category && params.category !== 'All') qParts.push(`category=${encodeURIComponent(params.category)}`);
+        if (params.search) qParts.push(`search=${encodeURIComponent(params.search)}`);
+        if (qParts.length > 0) query = '?' + qParts.join('&');
+      }
+      const artworks = await apiRequest<Artwork[]>(`/consumer/explore/artworks${query}`);
+      set({ artworks, loading: false });
+    } catch (err) {
+      console.log('Error fetching explore artworks:', err);
+      set({ loading: false });
+    }
+  },
+
+  fetchCategories: async () => {
+    try {
+      const categories = await apiRequest<string[]>('/consumer/explore/categories');
+      set({ categories: ['All', ...categories] });
+    } catch (err) {
+      console.log('Error fetching categories:', err);
+    }
+  }
 }));
 
 interface OrderState {
   orders: Order[];
-  placeOrder: (address: ShippingAddress, paymentMethod: 'UPI' | 'Card' | 'NetBanking') => Order | null;
-  updateOrderStatus: (orderId: string, status: Order['status'], timelineText?: string) => void;
+  fetchOrders: () => Promise<void>;
+  placeOrder: (address: ShippingAddress, paymentMethod: 'UPI' | 'Card' | 'NetBanking') => Promise<Order | null>;
 }
 
 export const useOrderStore = create<OrderState>((set, get) => ({
-  orders: MOCK_ORDERS, // Pre-seeded with historical tracks
+  orders: [],
 
-  placeOrder: (address, paymentMethod) => {
+  fetchOrders: async () => {
+    try {
+      const orders = await apiRequest<Order[]>('/consumer/orders');
+      set({ orders });
+    } catch (err) {
+      console.log('Error fetching consumer orders:', err);
+    }
+  },
+
+  placeOrder: async (address, paymentMethod) => {
     const cartItems = useCartStore.getState().items;
     if (cartItems.length === 0) return null;
 
     const firstItem = cartItems[0].artwork;
-    const subtotal = useCartStore.getState().getSubtotal();
-    const shipping = useCartStore.getState().getShippingFee();
-    const totalPayable = subtotal + shipping;
-
-    const newOrderNumber = `KS-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrderId = `ord-${Date.now()}`;
-
-    const timeline: TrackingStep[] = [
-      { status: 'placed', label: 'Order Placed', timestamp: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }), completed: true },
-      { status: 'collected', label: 'Artwork Collected from Artist', timestamp: 'Pending collection', completed: false },
-      { status: 'transit', label: 'In Transit', timestamp: 'Pending dispatch', completed: false },
-      { status: 'out_for_delivery', label: 'Out for Delivery', timestamp: 'Pending transit', completed: false },
-      { status: 'delivered', label: 'Delivered', timestamp: 'Pending delivery', completed: false }
-    ];
-
-    const newOrder: Order = {
-      id: newOrderId,
-      orderNumber: newOrderNumber,
-      artworkId: firstItem.id,
-      artworkTitle: firstItem.title,
-      artworkImage: firstItem.image,
-      artistName: firstItem.artistName,
-      price: totalPayable,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      artistId: firstItem.artistId,
-      status: 'placed',
-      shippingAddress: address,
-      paymentMethod: paymentMethod,
-      trackingTimeline: timeline
-    };
-
-    set((state: any) => ({ orders: [newOrder, ...state.orders] }));
-    useCartStore.getState().clearCart();
-    return newOrder;
-  },
-
-  updateOrderStatus: (orderId: string, status: any, timelineText = '') => set((state: any) => ({
-    orders: state.orders.map((order: any) => {
-      if (order.id !== orderId) return order;
-
-      const dateStr = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
-      
-      const newTimeline = order.trackingTimeline.map((step: any) => {
-        if (step.status === status) {
-          return { ...step, completed: true, timestamp: timelineText || dateStr };
-        }
-        // If we transition to a later status, make sure preceding statuses are marked complete
-        const statusOrder: Order['status'][] = ['placed', 'collected', 'transit', 'out_for_delivery', 'delivered'];
-        const currentIdx = statusOrder.indexOf(status);
-        const stepIdx = statusOrder.indexOf(step.status);
-        
-        if (stepIdx < currentIdx) {
-          return { ...step, completed: true, timestamp: step.timestamp.includes('Pending') ? dateStr : step.timestamp };
-        }
-        return step;
+    try {
+      const newOrder = await apiRequest<Order>('/consumer/orders/place', {
+        method: 'POST',
+        body: JSON.stringify({
+          artworkId: firstItem.id,
+          shippingAddress: address,
+          paymentMethod: paymentMethod
+        })
       });
-
-      return {
-        ...order,
-        status,
-        trackingTimeline: newTimeline
-      };
-    })
-  }))
+      useCartStore.getState().clearCart();
+      await get().fetchOrders();
+      return newOrder;
+    } catch (err) {
+      console.log('Error placing order:', err);
+      return null;
+    }
+  }
 }));

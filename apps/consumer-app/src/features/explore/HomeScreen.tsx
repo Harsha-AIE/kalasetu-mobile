@@ -1,24 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Image, Dimensions, Modal, SafeAreaView } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
-import { MOCK_ARTWORKS } from '../../../../../shared/src/utils/mockData';
-import { useCartStore, useUserStore } from '../../store';
+import { useCartStore, useUserStore, useExploreStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 const { width } = Dimensions.get('window');
-
-// Enrich mock artworks in consumer side to include rating and sales numbers
-const ENRICHED_ARTWORKS = MOCK_ARTWORKS.map((art, idx) => {
-  const rating = 4.5 + (idx % 5) * 0.1; // 4.5, 4.6, 4.7, 4.8, 4.9
-  const sales = 5 + (idx * 4) % 35; // 5 to 39 sales
-  return {
-    ...art,
-    rating,
-    sales
-  };
-});
 
 export const HomeScreen: React.FC = () => {
   const [search, setSearch] = useState('');
@@ -29,10 +17,14 @@ export const HomeScreen: React.FC = () => {
   const logout = useUserStore(state => state.logout);
   const cartItems = useCartStore(state => state.items);
   const addToCart = useCartStore(state => state.addToCart);
+  const { fetchArtworks, artworks } = useExploreStore();
   const { navigate, reset } = useAppNavigation();
 
-  // Dynamic Categories list fetched from existing artwork portfolio database
-  const uniqueCategories = Array.from(new Set(ENRICHED_ARTWORKS.map(art => art.category)));
+  useEffect(() => {
+    fetchArtworks();
+  }, []);
+
+  const uniqueCategories = Array.from(new Set(artworks.map(art => art.category)));
   const categories = [
     { name: 'All', icon: '🎨' },
     ...uniqueCategories.map(cat => {
@@ -48,16 +40,16 @@ export const HomeScreen: React.FC = () => {
   ];
 
   // Filtering based on search and category
-  const filteredArtworks = ENRICHED_ARTWORKS.filter(art => {
+  const filteredArtworks = artworks.filter(art => {
     const matchesSearch = art.title.toLowerCase().includes(search.toLowerCase()) || 
                           art.artistName.toLowerCase().includes(search.toLowerCase());
     const matchesCat = selectedCategory === 'All' || art.category === selectedCategory;
-    return matchesSearch && matchesCat && art.status === 'live';
+    return matchesSearch && matchesCat;
   });
 
-  // Algorithm: filter for artworks with rating >= 4.7 and sales >= 12
-  const featuredArtworks = ENRICHED_ARTWORKS.filter(art => art.rating >= 4.7 && art.sales >= 12 && art.status === 'live');
+  const featuredArtworks = artworks.slice(0, 5);
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
 
   const handleLogout = () => {
     logout();
@@ -135,16 +127,16 @@ export const HomeScreen: React.FC = () => {
               {featuredArtworks.map(art => (
                 <View key={art.id} style={styles.featuredCard}>
                   <TouchableOpacity onPress={() => navigate('Details', { artworkId: art.id })} activeOpacity={0.9}>
-                    <Image source={{ uri: art.image }} style={styles.featuredImage} />
+                    <Image source={{ uri: art.image }} style={styles.featuredImage} resizeMode="contain" />
                   </TouchableOpacity>
                   
                   {/* Badges */}
                   <View style={styles.featuredBadgeRow}>
                     <View style={styles.ratingBadge}>
-                      <Text style={styles.badgeText}>★ {art.rating.toFixed(1)}</Text>
+                      <Text style={styles.badgeText}>★ {(art.rating || 5.0).toFixed(1)}</Text>
                     </View>
                     <View style={styles.salesBadge}>
-                      <Text style={styles.badgeText}>{art.sales} sold</Text>
+                      <Text style={styles.badgeText}>{art.sales || 0} sold</Text>
                     </View>
                   </View>
 
@@ -213,7 +205,7 @@ export const HomeScreen: React.FC = () => {
                     onPress={() => navigate('Details', { artworkId: art.id })}
                     activeOpacity={0.9}
                   >
-                    <Image source={{ uri: art.image }} style={styles.gridImage} />
+                    <Image source={{ uri: art.image }} style={styles.gridImage} resizeMode="contain" />
                   </TouchableOpacity>
 
                   {art.authentic && (
@@ -227,8 +219,8 @@ export const HomeScreen: React.FC = () => {
                     <Text style={styles.gridArtist}>{art.artistName}</Text>
                     
                     <View style={styles.ratingRow}>
-                      <Text style={styles.gridRating}>★ {art.rating.toFixed(1)}</Text>
-                      <Text style={styles.gridSales}>({art.sales} sold)</Text>
+                      <Text style={styles.gridRating}>★ {(art.rating || 5.0).toFixed(1)}</Text>
+                      <Text style={styles.gridSales}>({art.sales || 0} sold)</Text>
                     </View>
 
                     <View style={styles.gridFooter}>
@@ -291,12 +283,12 @@ export const HomeScreen: React.FC = () => {
           <Text style={styles.tabIcon}>🔍</Text>
           <Text style={styles.tabLabel}>Discover</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>Saved</Text>
-          <Text style={styles.tabLabel}>Saved</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('OrdersList')} activeOpacity={0.7}>
+          <Text style={styles.tabIcon}>📦</Text>
+          <Text style={styles.tabLabel}>Orders</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.tabItem} onPress={handleLogout} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>👤</Text>
+          <Text style={styles.tabIcon}>🚪</Text>
           <Text style={styles.tabLabel}>Logout</Text>
         </TouchableOpacity>
       </View>
@@ -462,6 +454,8 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 180,
     backgroundColor: Colors.inputBg,
+    borderTopLeftRadius: Spacing.borderRadiusLg - 1,
+    borderTopRightRadius: Spacing.borderRadiusLg - 1,
   },
   featuredBadgeRow: {
     position: 'absolute',
@@ -595,6 +589,8 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 140,
     backgroundColor: Colors.inputBg,
+    borderTopLeftRadius: Spacing.borderRadiusLg - 1,
+    borderTopRightRadius: Spacing.borderRadiusLg - 1,
   },
   authenticBadge: {
     position: 'absolute',

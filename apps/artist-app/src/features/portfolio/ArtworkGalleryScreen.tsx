@@ -21,7 +21,7 @@ const CATEGORIES = [
 ];
 
 export const ArtworkGalleryScreen: React.FC = () => {
-  const { goBack } = useAppNavigation();
+  const { goBack, navigate } = useAppNavigation();
   const { artworks, deleteArtwork } = usePortfolioStore();
 
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -39,6 +39,12 @@ export const ArtworkGalleryScreen: React.FC = () => {
   const handleDelete = (id: string) => {
     deleteArtwork(id);
     setSelectedArt(null);
+  };
+
+  const handleEdit = () => {
+    const art = selectedArt;
+    setSelectedArt(null);
+    navigate('UploadArtwork', { artwork: art });
   };
 
   return (
@@ -114,7 +120,7 @@ export const ArtworkGalleryScreen: React.FC = () => {
                 onPress={() => setSelectedArt(art)}
                 activeOpacity={0.9}
               >
-                <Image source={{ uri: art.image }} style={styles.gridImage} />
+                <Image source={{ uri: art.image }} style={styles.gridImage} resizeMode="contain" />
                 <View style={styles.gridInfo}>
                   <Text numberOfLines={1} style={styles.gridTitle}>{art.title}</Text>
                   <Text numberOfLines={1} style={styles.gridMedium}>{art.medium}</Text>
@@ -147,13 +153,18 @@ export const ArtworkGalleryScreen: React.FC = () => {
                   <Text style={styles.modalCloseText}>✕ Close</Text>
                 </TouchableOpacity>
                 <Text style={styles.modalHeaderTitle} numberOfLines={1}>Artwork Detail</Text>
-                <TouchableOpacity style={styles.modalDeleteBtn} onPress={() => handleDelete(selectedArt.id)}>
-                  <Text style={styles.modalDeleteText}>Delete</Text>
-                </TouchableOpacity>
+                <View style={styles.modalHeaderRight}>
+                  <TouchableOpacity style={styles.modalEditBtn} onPress={handleEdit} activeOpacity={0.8}>
+                    <Text style={styles.modalEditText}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.modalDeleteBtn} onPress={() => handleDelete(selectedArt.id)} activeOpacity={0.8}>
+                    <Text style={styles.modalDeleteText}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false}>
-                <Image source={{ uri: selectedArt.image }} style={styles.modalImage} />
+                <Image source={{ uri: selectedArt.image }} style={styles.modalImage} resizeMode="contain" />
                 
                 <View style={styles.modalDetails}>
                   <View style={styles.modalTitleRow}>
@@ -429,10 +440,26 @@ const styles = StyleSheet.create({
     fontSize: Typography.sizes.h3,
     fontWeight: Typography.weights.bold,
     color: Colors.secondary,
-    maxWidth: '50%',
+    maxWidth: '40%',
+  },
+  modalHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modalEditBtn: {
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    marginRight: Spacing.xs,
+  },
+  modalEditText: {
+    fontFamily: Typography.families.sans,
+    fontSize: Typography.sizes.body,
+    color: Colors.primary,
+    fontWeight: Typography.weights.bold,
   },
   modalDeleteBtn: {
     paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
   },
   modalDeleteText: {
     fontFamily: Typography.families.sans,

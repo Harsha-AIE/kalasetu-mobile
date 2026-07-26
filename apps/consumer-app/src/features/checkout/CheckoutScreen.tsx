@@ -44,8 +44,8 @@ export const CheckoutScreen: React.FC = () => {
     setLoading(true);
 
     // Simulate standard Razorpay payment loading overlay
-    setTimeout(() => {
-      const order = placeOrder(
+    setTimeout(async () => {
+      const order = await placeOrder(
         { fullName, address, city, pincode },
         paymentMethod
       );

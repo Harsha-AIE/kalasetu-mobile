@@ -102,3 +102,10 @@ To run either of the mobile applications on your phone or local simulator:
 4. **Open the App:**
    * Scan the QR code displayed in the terminal using your phone's camera (with the free **Expo Go** app installed) to launch and test the application instantly!
    * Press `a` for Android Emulator or `i` for iOS Simulator.
+
+
+
+
+
+
+python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000

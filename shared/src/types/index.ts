@@ -16,6 +16,7 @@ export interface Artwork {
   price: number;
   status: 'live' | 'draft' | 'edit_required';
   image: string;
+  images?: string[];
   description: string;
   category: string;
   viewsDaily?: number;

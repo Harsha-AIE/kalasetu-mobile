@@ -3,26 +3,48 @@ import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, SafeAreaVi
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Spacing } from '../../../../../shared/src/theme/spacing';
 import { Typography } from '../../../../../shared/src/theme/typography';
-import { useOrderStore } from '../../store';
+import { useOrderStore, useUserStore } from '../../store';
 import { useAppNavigation } from '../../navigation';
 
 export const TrackOrderScreen: React.FC = () => {
-  const { params, navigate } = useAppNavigation();
+  const { params, navigate, goBack } = useAppNavigation();
   const orders = useOrderStore(state => state.orders);
+  const logout = useUserStore(state => state.logout);
 
-  const orderId = params?.orderId || 'ord-1'; // Fallback to pre-seeded "Tree of Life" order
+  const orderId = params?.orderId;
   const order = orders.find(ord => ord.id === orderId) || orders[0];
 
   const handleSupport = () => {
-    Linking.openURL('mailto:support@kalasetu.org?subject=Support Request for Order ' + order.orderNumber);
+    if (order) Linking.openURL('mailto:support@kalasetu.org?subject=Support Request for Order ' + order.orderNumber);
   };
+
+  if (!order) {
+    return (
+      <View style={styles.container}>
+        <SafeAreaView style={styles.safeHeader}>
+          <View style={styles.header}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => goBack()} activeOpacity={0.8}>
+              <Text style={styles.headerIcon}>◀</Text>
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Order Not Found</Text>
+            <View style={styles.headerEmpty} />
+          </View>
+        </SafeAreaView>
+        <View style={[styles.scrollContent, { alignItems: 'center', justifyContent: 'center', flex: 1 }]}>
+          <Text style={{ fontFamily: Typography.families.sans, fontSize: Typography.sizes.body, color: Colors.textMuted }}>
+            We couldn't find this order.
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <SafeAreaView style={styles.safeHeader}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigate('Home')} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => goBack()} activeOpacity={0.8}>
             <Text style={styles.headerIcon}>◀</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Order Status</Text>
@@ -121,17 +143,17 @@ export const TrackOrderScreen: React.FC = () => {
           <Text style={styles.tabIcon}>🏠</Text>
           <Text style={styles.tabLabel}>Home</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('Discover')} activeOpacity={0.7}>
           <Text style={styles.tabIcon}>🔍</Text>
-          <Text style={styles.tabLabel}>Market</Text>
+          <Text style={styles.tabLabel}>Discover</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('OrdersList')} activeOpacity={0.7}>
           <Text style={[styles.tabIcon, styles.activeTabIcon]}>📦</Text>
           <Text style={[styles.tabLabel, styles.activeTabLabel]}>Orders</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('Home')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>👤</Text>
-          <Text style={styles.tabLabel}>Profile</Text>
+        <TouchableOpacity style={styles.tabItem} onPress={logout} activeOpacity={0.7}>
+          <Text style={styles.tabIcon}>🚪</Text>
+          <Text style={styles.tabLabel}>Logout</Text>
         </TouchableOpacity>
       </View>
     </View>
