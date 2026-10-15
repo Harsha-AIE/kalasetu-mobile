@@ -115,3 +115,36 @@ android/
 # OS Files
 .DS_Store
 Thumbs.db
+
+# Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Backend local files
+backend/.env
+backend/uploads/
+
+# Expo / React Native
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal AI assistant notes (never commit)
+CLAUDE.md

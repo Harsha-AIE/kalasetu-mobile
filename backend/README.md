@@ -32,8 +32,8 @@ backend/
 │   │   ├── review.py        # Customer rating schemas
 │   │   ├── support.py       # Artist helpline tickets schemas
 │   │   └── user.py          # Authentication payload validators
-│   └── main.py              # Application entry point (FastAPI core, CORS, Exception catcher)
 ├── tests/                   # Future test files folder (pytest)
+├── main.py                  # Application entry point (FastAPI core, CORS, Exception catcher)
 ├── .env                     # Local environment settings file (ignored by git)
 ├── .env.example             # Configuration variables blueprint
 ├── Dockerfile               # Container deployment configuration
@@ -62,7 +62,7 @@ cp .env.example .env
 *   `R2_PUBLIC_URL`: Dev/dev public domain where R2 files can be downloaded.
 
 > [!NOTE]
-> If Cloudflare R2 variables are not set, the storage service will run in a **mock mode**, returning placeholder image URLs, which prevents credentials from blocking local offline development.
+> If Cloudflare R2 variables are not set, image uploads will fail with "Storage upload failed". Ask the team for development credentials, or see task F5 in `docs/TASKS.md` (local upload fallback).
 
 ---
 
@@ -89,11 +89,13 @@ python seed.py
 ```
 
 ### 4. Boot Up Web Server
+Run from inside `backend/` (that is where `main.py` lives):
 ```bash
-python app/main.py
-# or
-uvicorn app.main:app --reload
+python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
+`--host 0.0.0.0` lets phones on the same Wi-Fi reach the API.
+
+> Seeded users have no password — register a new account from the apps to log in.
 The server will start running on **`http://localhost:8000`**.
 
 ---
