@@ -53,7 +53,7 @@ Start with the small, visible tasks to learn the codebase, then move to the back
 
 | Phase | Tasks |
 |---|---|
-| 1. Warm-up | F5 → C3 → C1 → C2 → A3 |
+| 1. Warm-up | F5 (items 2–3) → C3 → C1 → C2 → A3 |
 | 2. Artist core | A2 → A6 → A8 → A9, plus F1 (money bug fixes) |
 | 3. Platform groundwork | F2 (settings) → F3 (admin login + RBAC) → F4 (audit log) |
 | 4. Money | A5 (hold wallet + approval) → A7 (accounting + invoices) → P1 (real Razorpay) |
@@ -134,7 +134,7 @@ Start with the small, visible tasks to learn the codebase, then move to the back
 
 ### F5 — Developer quality-of-life · Size S
 
-1. **Local upload fallback:** when R2 isn't configured, save uploads to `backend/uploads/` and serve them at `/uploads/...` via FastAPI `StaticFiles`. Return a full URL using the request's base URL. Add `uploads/` to `.gitignore`.
+1. ~~**Local upload fallback**~~ ✅ **Done (2026-10-15).** When R2 isn't configured, uploads are saved to `backend/uploads/` and served at `/uploads/...`. See `app/core/storage.py` (`_save_locally`) and the `StaticFiles` mount in `main.py`. File extensions are sanitized so a crafted filename can't escape the folder.
 2. **Upload auth:** require a logged-in user (any role) on `/storage/upload` (fixes B10).
 3. **Seed passwords:** give the seeded users a known dev password, hashed with bcrypt, e.g. `kalasetu123`. Write it down in `INTERN_GUIDE.md` §2.5.
 

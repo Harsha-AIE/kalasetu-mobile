@@ -3,9 +3,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import db_manager
+from app.core.storage import r2_storage, LOCAL_UPLOAD_DIR
 from app.api.v1.api import api_router
 
 # Configure logging
@@ -47,6 +49,11 @@ app.add_middleware(
 
 # Register API Router
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+# Serve locally stored uploads when Cloudflare R2 is not configured (development fallback)
+if not r2_storage.is_configured:
+    LOCAL_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=LOCAL_UPLOAD_DIR), name="uploads")
 
 
 # Health Check

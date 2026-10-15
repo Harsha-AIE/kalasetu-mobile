@@ -1,5 +1,6 @@
+import re
 import uuid
-from fastapi import APIRouter, UploadFile, File, HTTPException, status
+from fastapi import APIRouter, UploadFile, File, HTTPException, Request, status
 from app.core.storage import r2_storage
 
 router = APIRouter()
@@ -7,10 +8,12 @@ router = APIRouter()
 
 @router.post("/upload")
 async def upload_image_file(
+    request: Request,
     file: UploadFile = File(...)
 ):
     """
-    Upload an image or attachment file directly to Cloudflare R2 storage.
+    Upload an image or attachment file to Cloudflare R2 storage
+    (or to backend/uploads when R2 is not configured).
     Returns the public URL of the uploaded resource.
     """
     # Verify file type is an image or valid attachment
@@ -33,16 +36,21 @@ async def upload_image_file(
             detail=f"Failed to read upload file: {e}"
         )
 
-    # Generate a unique secure name
-    ext = file.filename.split(".")[-1] if "." in file.filename else "jpg"
+    # Generate a unique secure name (extension restricted to short alphanumerics,
+    # so a crafted filename can't inject path separators)
+    filename = file.filename or ""
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if not re.fullmatch(r"[a-z0-9]{1,5}", ext):
+        ext = "jpg"
     unique_filename = f"{uuid.uuid4().hex}.{ext}"
 
-    # Upload to Cloudflare R2 S3-Compatible bucket
+    # Upload to Cloudflare R2 S3-Compatible bucket (or local fallback)
     try:
         public_url = await r2_storage.upload_file(
             file_bytes=file_bytes,
             file_name=unique_filename,
-            content_type=content_type
+            content_type=content_type,
+            base_url=str(request.base_url)
         )
     except Exception as e:
         raise HTTPException(

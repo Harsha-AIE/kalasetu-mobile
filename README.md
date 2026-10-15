@@ -43,7 +43,7 @@ npm run start                    # scan the QR code with Expo Go (same Wi-Fi as 
 
 - API docs are at http://localhost:8000/docs.
 - To log in, create an account with **Sign up**. The seeded demo users have no password.
-- Image uploads need Cloudflare R2 credentials in `backend/.env`.
+- Image uploads go to Cloudflare R2 when its credentials are set in `backend/.env`. Without them, uploads are saved to `backend/uploads/` and served at `http://<your-ip>:8000/uploads/...`. That folder is git-ignored and meant for development only.
 
 ## 🎨 Brand
 

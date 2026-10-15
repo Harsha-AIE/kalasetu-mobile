@@ -62,7 +62,7 @@ cp .env.example .env
 *   `R2_PUBLIC_URL`: Dev/dev public domain where R2 files can be downloaded.
 
 > [!NOTE]
-> If Cloudflare R2 variables are not set, image uploads will fail with "Storage upload failed". Ask the team for development credentials, or see task F5 in `docs/TASKS.md` (local upload fallback).
+> If Cloudflare R2 variables are not set, uploads fall back to **local storage**. Files are saved to `backend/uploads/` (git-ignored) and served by the API at `/uploads/<file>`, so local development works offline. Use real R2 credentials for anything shared or deployed.
 
 ---
 

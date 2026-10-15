@@ -120,7 +120,7 @@ npm run start
 
 - **You can't log in as the seeded users.** The seed data has no passwords. Use **Sign up** in each app to create your own consumer account and artist account. Using the same phone number in both apps is allowed and intended.
 - **A new artist account has no artworks.** The seeded artworks belong to the seeded artists. The consumer app's Home and Discover screens will still show the seeded artworks.
-- **Uploading images fails** with "Storage upload failed" unless Cloudflare R2 credentials are set in `.env`. Ask Srish for development credentials (never commit them), or do task **F5** (local upload fallback) early.
+- **Image uploads work without Cloudflare R2.** When the `R2_*` values aren't set, the backend saves files to `backend/uploads/` and serves them at `http://<your-laptop-ip>:8000/uploads/...`. The startup log says so. If the phone can't load the images, check that the backend was started with `--host 0.0.0.0`. Don't commit the `uploads/` folder (it's git-ignored).
 - **Each app always opens on the Login screen,** even if you logged in before. That's a known gap and is part of task C1.
 - **Payment is fake.** Checkout waits two seconds and then places the order.
 
@@ -152,7 +152,7 @@ andriods_kalasetu/
 │       ├── api/v1/api.py     registers all routers
 │       ├── api/v1/consumer/  auth, explore, orders, reviews
 │       ├── api/v1/artist/    auth, dashboard, portfolio, orders, finance, support
-│       ├── api/v1/storage.py image upload to Cloudflare R2
+│       ├── api/v1/storage.py image upload (Cloudflare R2, or local backend/uploads/ fallback)
 │       ├── core/             config (.env), database, JWT security, R2 client
 │       ├── schemas/          Pydantic request/response shapes
 │       └── models/base.py    clean_doc(): converts Mongo _id → id
