@@ -18,7 +18,7 @@ KalaSetu is India's marketplace for **original artwork** by Indian artists, such
 | **Consumer (buyer) app** | People buying art | this repo → `apps/consumer-app` |
 | **Artist app** | Artists selling art | this repo → `apps/artist-app` |
 | **Backend API** | Both apps (and later the admin panel) | this repo → `backend/` |
-| **Website: landing page + admin panel** | Public visitors, KalaSetu staff | separate repo: `github.com/srishrachamalla7/KalaSetu` (Next.js) |
+| **Website: landing page + admin panel** | Public visitors, KalaSetu staff | separate repo: `github.com/TruvalAI/KalaSetu_WEB` (Next.js) |
 
 ### The three rules that shape every feature
 

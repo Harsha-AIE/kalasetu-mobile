@@ -401,7 +401,7 @@ The deliverable is the working pipeline below, plus a short note in the PR descr
 
 ---
 
-## 8. Website tasks (repo: `github.com/srishrachamalla7/KalaSetu`, Next.js)
+## 8. Website tasks (repo: `github.com/TruvalAI/KalaSetu_WEB`, Next.js)
 
 See that repo's README for setup. In short: `npm install`, then `npm run dev`, which serves http://localhost:3000.
 

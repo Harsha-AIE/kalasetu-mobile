@@ -9,7 +9,7 @@ KalaSetu is India's marketplace for original artwork by Indian artists. This rep
 | `shared/` | Design tokens, domain types and the API client, used by both apps | TypeScript |
 | `backend/` | REST API for both apps | FastAPI · MongoDB (Motor) · Cloudflare R2 |
 
-The landing page and admin panel live in a separate repo: [srishrachamalla7/KalaSetu](https://github.com/srishrachamalla7/KalaSetu) (Next.js).
+The landing page and admin panel live in a separate repo: [TruvalAI/KalaSetu_WEB](https://github.com/TruvalAI/KalaSetu_WEB) (Next.js).
 
 ## 📚 Start here
 
