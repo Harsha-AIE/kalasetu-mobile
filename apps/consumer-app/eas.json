@@ -5,13 +5,29 @@
   },
   "build": {
     "preview": {
+      "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.kalasetuco.com",
+        "EXPO_PUBLIC_USE_MOCKS": "0"
+      }
+    },
+    "preview-mocks": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.kalasetuco.com",
+        "EXPO_PUBLIC_USE_MOCKS": "1"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.kalasetuco.com",
+        "EXPO_PUBLIC_USE_MOCKS": "0"
       }
     }
   }

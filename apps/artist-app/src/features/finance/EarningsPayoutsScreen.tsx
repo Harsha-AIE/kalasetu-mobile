@@ -1,510 +1,284 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, SafeAreaView } from 'react-native';
+/**
+ * A9 Wallet, "Paisa Kahan Hai". The client's two totals (Total earned,
+ * Remaining payments) lead, then the four buckets in the order money travels
+ * (On hold -> Available -> Requested -> Paid), the request-payout sheet, and
+ * the client's Recent sales | Payout history tabs.
+ */
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
-import { Spacing } from '../../../../../shared/src/theme/spacing';
-import { Typography } from '../../../../../shared/src/theme/typography';
-import { Badge } from '../../components/Badge';
-import { useFinanceStore, usePortfolioStore, useArtistOrderStore } from '../../store';
+import { Radius } from '../../../../../shared/src/theme/spacing';
+import { font } from '../../../../../shared/src/theme/typography';
+import { formatINR } from '../../../../../shared/src/utils/format';
+import {
+  AppBar,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  KText,
+  RowLink,
+  Screen,
+  Segmented,
+} from '../../../../../shared/src/ui';
+import { artistApi, type ArtistOrder, type LedgerEntry, type PayoutMethod, type Wallet } from '../../../../../shared/src/api';
 import { useAppNavigation } from '../../navigation';
+import { useArtistSettingsStore } from '../../store';
+import { t } from '../../i18n';
+import { LoadGate, Notice, useRemote } from '../orders/kit';
+import { Breakdown, Bucket, PayoutRow, SaleRow } from './walletParts';
+import { RequestPayoutSheet } from './RequestPayoutSheet';
 
-type HistoryTab = 'Earnings' | 'PayoutHistory';
+type WalletTab = 'sales' | 'payouts';
+
+const loadWallet = async () => {
+  const [wallet, orders, payouts, methods] = await Promise.all([
+    artistApi.wallet(),
+    artistApi.orders().catch(() => null),
+    artistApi.payouts().catch(() => []),
+    artistApi.payoutMethods().catch(() => [] as PayoutMethod[]),
+  ]);
+  return { wallet, orders: orders?.items ?? ([] as ArtistOrder[]), payouts, methods };
+};
+
+/** Newest activity first; money that still needs the artist's attention floats up. */
+const ORDER_OF_STATE: Record<LedgerEntry['state'], number> = { available: 0, frozen: 1, requested: 2, on_hold: 3, paid: 4, cancelled: 5 };
 
 export const EarningsPayoutsScreen: React.FC = () => {
-  const { goBack, navigate } = useAppNavigation();
-  const { balance, pendingBalance, transactions, withdrawFunds } = useFinanceStore();
-  const { stats } = usePortfolioStore();
-  const { orders } = useArtistOrderStore();
-  const [activeTab, setActiveTab] = useState<HistoryTab>('Earnings');
-  const [loading, setLoading] = useState(false);
+  const { navigate, canGoBack, goBack } = useAppNavigation();
+  const holdDays = useArtistSettingsStore((s) => s.settings?.payoutHoldDays ?? 7);
+  const remote = useRemote(loadWallet, []);
+  const [tab, setTab] = useState<WalletTab>('sales');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const artEmojis = ['🎨', '🕉️', '🦚', '🌺', '🪷', '✨', '🏺'];
+  const data = remote.data;
+  const wallet: Wallet | undefined = data?.wallet;
 
-  const handleWithdrawal = () => {
-    if (balance <= 0) {
-      Alert.alert('Zero Balance', 'You currently have no available balance to withdraw.');
-      return;
-    }
+  const images = useMemo(() => {
+    const map: Record<string, string | null | undefined> = {};
+    for (const o of data?.orders ?? []) map[o.code] = o.artwork.imageUrl;
+    return map;
+  }, [data?.orders]);
 
-    Alert.alert('Withdraw Funds', `Transfer full available balance of ₹${balance.toLocaleString('en-IN')} directly to your registered bank account?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Proceed Transfer', 
-        onPress: () => {
-          setLoading(true);
-          setTimeout(() => {
-            const success = withdrawFunds();
-            setLoading(false);
-            if (success) {
-              Alert.alert('Transfer Initiated', 'Payout transfer of funds has been initiated successfully! Funds will reflect in your account on the next Monday cycle.');
-            }
-          }, 1500);
-        } 
-      }
-    ]);
-  };
+  const titles = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const e of wallet?.entries ?? []) map[e.orderCode] = e.artworkTitle;
+    return map;
+  }, [wallet?.entries]);
+
+  const entries = useMemo(
+    () =>
+      [...(wallet?.entries ?? [])].sort(
+        (a, b) => ORDER_OF_STATE[a.state] - ORDER_OF_STATE[b.state] || (a.createdAt < b.createdAt ? 1 : -1),
+      ),
+    [wallet?.entries],
+  );
+  // Breakdown defaults to the biggest sale still on its way, like the design's Tree of Life example.
+  const selected =
+    entries.find((e) => e.id === selectedId) ??
+    [...entries].filter((e) => e.state === 'on_hold').sort((a, b) => b.gross - a.gross)[0] ??
+    entries[0];
+
+  const b = wallet?.buckets;
+  const account = wallet?.defaultPayoutMethod?.label;
+  const available = b?.available ?? 0;
+  const blocked = wallet?.payoutBlockedReason ?? (wallet && !wallet.canRequestPayout ? 'nothing_available' : null);
+
+  let requestSub: string | undefined = account ? t('wallet.toAccount', { account }) : undefined;
+  if (blocked === 'no_payout_method') requestSub = t('wallet.noAccount');
+  else if (blocked === 'below_min_payout') requestSub = t('wallet.belowMinimum', { amount: formatINR(wallet?.minPayoutAmount ?? 0) });
+  else if (blocked === 'payout_already_requested') requestSub = t('wallet.requestedSub');
+  else if (blocked === 'nothing_available') requestSub = t('wallet.availableEmpty');
+
+  const availableEntries = entries.filter((e) => e.state === 'available');
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <SafeAreaView style={styles.safeHeader}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigate('Dashboard')} activeOpacity={0.8}>
-            <Text style={styles.headerIcon}>◀</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Earnings & Payouts</Text>
-          <View style={styles.headerEmpty} />
-        </View>
-      </SafeAreaView>
+    <Screen
+      refreshing={remote.refreshing}
+      onRefresh={remote.refresh}
+      header={
+        <AppBar
+          large
+          title={t('wallet.title')}
+          onBack={canGoBack ? goBack : undefined}
+          backLabel={t('common.back')}
+          right={<IconButton icon="receipt" label={t('wallet.statementsLink')} size={48} onPress={() => navigate('PayoutHistory')} />}
+        />
+      }
+      contentStyle={{ gap: 14 }}
+    >
+      <LoadGate remote={remote}>
+        {data && wallet && b ? (
+          <>
+            <KText variant="caption" style={{ marginTop: -6 }}>
+              {t('wallet.subtitle')}
+            </KText>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* Ledger Summary Cards */}
-        <View style={styles.balanceContainer}>
-          {/* Total Earnings Card */}
-          <View style={styles.summaryCard}>
-            <Text style={styles.summarySubtitle}>LIFETIME EARNINGS</Text>
-            <Text style={styles.summaryTitle}>₹{stats.earnings.toLocaleString('en-IN')}</Text>
-          </View>
-
-          {/* Pending Payouts Card */}
-          <View style={[styles.summaryCard, { marginTop: Spacing.md, borderColor: '#FEF4E8', backgroundColor: Colors.primaryLight }]}>
-            <Text style={[styles.summarySubtitle, { color: Colors.primary }]}>PENDING PAYMENTS</Text>
-            <Text style={[styles.summaryTitle, { color: Colors.secondary }]}>₹{pendingBalance.toLocaleString('en-IN')}</Text>
-            <Text style={styles.payoutHelperText}>
-              • Scheduled payout: Next Monday
-            </Text>
-          </View>
-        </View>
-
-        {/* Payout Policy Banner */}
-        <View style={styles.policyCard}>
-          <Text style={styles.policyTitle}>📅 Payout Schedule Policy</Text>
-          <Text style={styles.policyText}>
-            Payments are calculated based on delivered orders. Funds are credited directly to your bank account every week on Monday (7 days after the buyer approves the delivery).
-          </Text>
-        </View>
-
-        {/* Available Withdrawal Card */}
-        <View style={styles.withdrawCard}>
-          <View style={styles.withdrawHeader}>
-            <View>
-              <Text style={styles.withdrawLabel}>AVAILABLE FOR WITHDRAWAL</Text>
-              <Text style={styles.withdrawValue}>₹{balance.toLocaleString('en-IN')}</Text>
+            {/* Client drawing: the two totals first. */}
+            <View style={styles.totals} accessible accessibilityLabel={`${t('wallet.totalEarned')} ${formatINR(wallet.totalEarned)}. ${t('wallet.remaining')} ${formatINR(wallet.remainingPayments)}`}>
+              <View style={{ flex: 1 }}>
+                <KText variant="caption" color="onMaroon">
+                  {t('wallet.totalEarned')}
+                </KText>
+                <KText style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatINR(wallet.totalEarned)}
+                </KText>
+              </View>
+              <View style={styles.totalsRule} />
+              <View style={{ flex: 1 }}>
+                <KText variant="caption" color="onMaroon">
+                  {t('wallet.remaining')}
+                </KText>
+                <KText style={[styles.total, { color: Colors.marigold }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatINR(wallet.remainingPayments)}
+                </KText>
+              </View>
             </View>
-            <TouchableOpacity 
-              style={[styles.withdrawBtn, balance <= 0 && styles.withdrawBtnDisabled]} 
-              onPress={handleWithdrawal}
-              disabled={balance <= 0 || loading}
-              activeOpacity={0.85}
-            >
-              {loading ? (
-                <ActivityIndicator color={Colors.white} size="small" />
-              ) : (
-                <Text style={styles.withdrawBtnText}>Transfer to Bank</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
 
-        {/* Tabs */}
-        <View style={styles.tabContainer}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'Earnings' && styles.activeTab]}
-            onPress={() => setActiveTab('Earnings')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.tabText, activeTab === 'Earnings' && styles.activeTabText]}>Recent Sales</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'PayoutHistory' && styles.activeTab]}
-            onPress={() => setActiveTab('PayoutHistory')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.tabText, activeTab === 'PayoutHistory' && styles.activeTabText]}>Payout History</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Ledger lists based on Tab */}
-        {activeTab === 'Earnings' ? (
-          /* Recent Sales list */
-          <View style={styles.listContainer}>
-            <Text style={styles.listHeading}>Recent Sales Logs</Text>
-            
-            {orders.length === 0 ? (
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerDetails}>
-                  <Text style={styles.ledgerDate}>No sales yet. Your orders will appear here.</Text>
-                </Text>
+            <View style={styles.grid}>
+              <View style={styles.gridRow}>
+                <Bucket
+                  n={1}
+                  state="held"
+                  title={t('wallet.onHold')}
+                  amount={b.onHold}
+                  sub={
+                    b.upcoming > 0
+                      ? `${t('wallet.onHoldSub', { days: holdDays })}. ${t('wallet.upcomingSub', { amount: formatINR(b.upcoming) })}`
+                      : t('wallet.onHoldSub', { days: holdDays })
+                  }
+                />
+                <Bucket
+                  n={2}
+                  state="released"
+                  title={t('wallet.available')}
+                  amount={b.available}
+                  sub={b.available > 0 ? t('wallet.availableSub') : t('wallet.availableEmpty')}
+                  hot={b.available > 0}
+                />
               </View>
-            ) : (
-              orders.map((order: any, index: number) => {
-                const gst = Math.round(order.price * 0.05);
-                const base = order.price - gst;
-                const buyerName = order.shippingAddress?.fullName || 'Customer';
-                return (
-                  <View key={order.id} style={styles.ledgerRow}>
-                    <Text style={styles.ledgerBullet}>{artEmojis[index % artEmojis.length]}</Text>
-                    <View style={styles.ledgerDetails}>
-                      <Text style={styles.ledgerTitle}>{order.artworkTitle}</Text>
-                      <Text style={styles.ledgerDate}>Sold to {buyerName} on {order.date}</Text>
-                      <Text style={styles.commissionText}>Price Breakdown: ₹{base.toLocaleString('en-IN')} Base + ₹{gst.toLocaleString('en-IN')} (5% GST)</Text>
-                    </View>
-                    <View style={styles.ledgerRight}>
-                      <Text style={styles.earningsAmount}>+ ₹{order.price.toLocaleString('en-IN')}</Text>
-                      <Text style={styles.netLabel}>Total Selling Price</Text>
-                    </View>
+              <View style={styles.gridRow}>
+                <Bucket
+                  n={3}
+                  state="requested"
+                  title={t('wallet.requested')}
+                  amount={b.requested}
+                  sub={b.requested > 0 ? t('wallet.requestedSub') : t('wallet.requestedEmpty')}
+                />
+                <Bucket n={4} state="paid" title={t('wallet.paid')} amount={b.paidThisYear} sub={t('wallet.paidSub', { count: wallet.lifetimeSales })} />
+              </View>
+            </View>
+
+            {b.frozen > 0 ? <Notice tone="bad" text={t('wallet.frozen', { amount: formatINR(b.frozen) })} /> : null}
+
+            {notice ? <Notice tone="good" text={notice} /> : null}
+            <Button
+              title={t('wallet.requestPayout', { amount: formatINR(available) })}
+              subtitle={requestSub}
+              size="big"
+              block
+              disabled={!wallet.canRequestPayout && blocked !== 'no_payout_method'}
+              variant={blocked === 'no_payout_method' ? 'secondary' : 'primary'}
+              onPress={() => (blocked === 'no_payout_method' ? navigate('Profile') : setSheet(true))}
+            />
+
+            <Segmented<WalletTab>
+              tall
+              value={tab}
+              onChange={setTab}
+              options={[
+                { key: 'sales', label: t('wallet.tabSales') },
+                { key: 'payouts', label: t('wallet.tabPayouts') },
+              ]}
+              style={{ marginTop: 6 }}
+            />
+
+            {tab === 'sales' ? (
+              entries.length ? (
+                <>
+                  <KText variant="h2" accessibilityRole="header">
+                    {t('wallet.eachSale')}
+                  </KText>
+                  <View>
+                    {entries.map((e, i) => (
+                      <SaleRow
+                        key={e.id}
+                        entry={e}
+                        image={images[e.orderCode]}
+                        holdDays={holdDays}
+                        selected={selected?.id === e.id && entries.length > 1}
+                        last={i === entries.length - 1}
+                        onPress={() => setSelectedId(e.id)}
+                      />
+                    ))}
                   </View>
-                );
-              })
-            )}
-          </View>
-        ) : (
-          /* Payout history list */
-          <View style={styles.listContainer}>
-            <Text style={styles.listHeading}>Transactions Log</Text>
-            
-            {transactions.map((tx: any) => (
-              <View key={tx.id} style={styles.ledgerRow}>
-                <Text style={styles.ledgerBullet}>💸</Text>
-                <View style={styles.ledgerDetails}>
-                  <Text style={styles.ledgerTitle}>Direct Bank Payout</Text>
-                  <Text style={styles.ledgerDate}>{tx.date}</Text>
-                  <Text style={styles.commissionText}>Gateway Fees: ₹{tx.commissionDeducted} deducted</Text>
-                </View>
-                <View style={styles.ledgerRight}>
-                  <Text style={[styles.earningsAmount, tx.status === 'pending' && { color: Colors.primary }]}>
-                    ₹{tx.amount.toLocaleString('en-IN')}
-                  </Text>
-                  <Badge 
-                    text={tx.status.toUpperCase()} 
-                    type={tx.status === 'completed' ? 'success' : 'warning'} 
-                    style={styles.txBadge}
+                  {selected ? (
+                    <>
+                      <Breakdown entry={selected} />
+                      {entries.length > 1 ? <KText variant="caption">{t('wallet.tapSale')}</KText> : null}
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <EmptyState icon="wallet" title={t('wallet.eachSale')} body={t('wallet.noSales')} />
+              )
+            ) : (
+              <>
+                {data.payouts.length ? (
+                  <Card flat padding={0} style={{ paddingHorizontal: 14 }}>
+                    {data.payouts.slice(0, 5).map((p, i, arr) => (
+                      <PayoutRow key={p.id} payout={p} titles={titles} last={i === arr.length - 1} />
+                    ))}
+                  </Card>
+                ) : (
+                  <EmptyState icon="bank" title={t('wallet.history')} body={t('wallet.payoutsEmpty')} />
+                )}
+                <Card flat padding={0}>
+                  <RowLink
+                    icon="receipt"
+                    title={t('wallet.statementsLink')}
+                    subtitle={t('wallet.statementsLinkSub')}
+                    last
+                    onPress={() => navigate('PayoutHistory')}
                   />
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
+                </Card>
+              </>
+            )}
 
-        {/* Support Link */}
-        <TouchableOpacity 
-          style={styles.supportCta}
-          onPress={() => navigate('HelpSupport')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.supportCtaText}>❓ Need help with earnings? Contact Support</Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* Bottom Nav Simulation */}
-      <View style={styles.bottomTab}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('Dashboard')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>📊</Text>
-          <Text style={styles.tabLabel}>Dashboard</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('MyOrders')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>📦</Text>
-          <Text style={styles.tabLabel}>Orders</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} activeOpacity={0.7}>
-          <Text style={[styles.tabIcon, styles.activeTabIcon]}>💼</Text>
-          <Text style={[styles.tabLabel, styles.activeTabLabel]}>Finance</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.tabItem} onPress={() => navigate('Dashboard')} activeOpacity={0.7}>
-          <Text style={styles.tabIcon}>👤</Text>
-          <Text style={styles.tabLabel}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+            <RequestPayoutSheet
+              visible={sheet}
+              amount={available}
+              entries={availableEntries}
+              methods={data.methods}
+              defaultMethodId={wallet.defaultPayoutMethod?.id}
+              onClose={() => setSheet(false)}
+              onDone={(_payout, method) => {
+                setSheet(false);
+                setNotice(t('wallet.payoutRequested', { account: method?.label ?? account ?? '' }));
+                remote.reload();
+              }}
+            />
+          </>
+        ) : null}
+      </LoadGate>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  safeHeader: {
-    backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
-  header: {
+  totals: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.md,
-    height: 56,
+    alignItems: 'stretch',
+    gap: 14,
+    backgroundColor: Colors.maroon,
+    borderRadius: Radius.lg,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.inputBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-  },
-  headerIcon: {
-    fontSize: 16,
-    color: Colors.secondary,
-  },
-  headerEmpty: {
-    width: 36,
-  },
-  scrollContent: {
-    padding: Spacing.xl,
-    paddingBottom: 100,
-  },
-  balanceContainer: {
-    marginBottom: Spacing.lg,
-  },
-  summaryCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusLg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.xl,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.02,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  summarySubtitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textSecondary,
-    letterSpacing: 1,
-  },
-  summaryTitle: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.logo - 2,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginTop: Spacing.xs,
-  },
-  payoutHelperText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-  },
-  policyCard: {
-    backgroundColor: '#FAF8F5',
-    borderColor: Colors.border,
-    borderWidth: 1,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-  },
-  policyTitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginBottom: Spacing.xs,
-  },
-  policyText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-    lineHeight: 18,
-  },
-  withdrawCard: {
-    backgroundColor: Colors.secondary,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.xl,
-    marginBottom: Spacing.xl,
-  },
-  withdrawHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  withdrawLabel: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textMuted,
-    letterSpacing: 0.8,
-  },
-  withdrawValue: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.h2,
-    fontWeight: Typography.weights.bold,
-    color: Colors.white,
-    marginTop: Spacing.xs,
-  },
-  withdrawBtn: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: Spacing.borderRadiusMd,
-  },
-  withdrawBtnDisabled: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  withdrawBtnText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.white,
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.xs,
-    marginBottom: Spacing.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-    borderRadius: Spacing.borderRadiusSm * 1.5,
-  },
-  activeTab: {
-    backgroundColor: Colors.primaryLight,
-  },
-  tabText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.semibold,
-    color: Colors.textSecondary,
-  },
-  activeTabText: {
-    color: Colors.primary,
-    fontWeight: Typography.weights.bold,
-  },
-  listContainer: {
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.02,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  listHeading: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginBottom: Spacing.lg,
-  },
-  ledgerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
-  ledgerBullet: {
-    fontSize: 22,
-    marginRight: Spacing.md,
-  },
-  ledgerDetails: {
-    flex: 1,
-  },
-  ledgerTitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textPrimary,
-  },
-  ledgerDate: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption + 1,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  commissionText: {
-    fontFamily: Typography.families.sans,
-    fontSize: 10,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-  ledgerRight: {
-    alignItems: 'flex-end',
-  },
-  earningsAmount: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.success,
-  },
-  netLabel: {
-    fontFamily: Typography.families.sans,
-    fontSize: 8,
-    color: Colors.textMuted,
-    marginTop: 2,
-    textTransform: 'uppercase',
-  },
-  txBadge: {
-    paddingVertical: 1,
-    paddingHorizontal: Spacing.xs * 1.5,
-    marginTop: 4,
-  },
-  supportCta: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xl,
-    marginTop: Spacing.lg,
-  },
-  supportCtaText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.primary,
-    fontWeight: Typography.weights.bold,
-    textDecorationLine: 'underline',
-  },
-  bottomTab: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 70,
-    backgroundColor: Colors.white,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderColor: Colors.border,
-    paddingBottom: Spacing.xs,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-  },
-  tabIcon: {
-    fontSize: 20,
-    color: Colors.textMuted,
-  },
-  activeTabIcon: {
-    color: Colors.primary,
-  },
-  tabLabel: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption,
-    color: Colors.textMuted,
-    marginTop: 2,
-    fontWeight: Typography.weights.medium,
-  },
-  activeTabLabel: {
-    color: Colors.primary,
-    fontWeight: Typography.weights.bold,
-  }
+  totalsRule: { width: 1, backgroundColor: 'rgba(246,229,205,0.3)' },
+  total: { ...font('serif', 600), fontSize: 28, lineHeight: 34, color: Colors.white },
+  grid: { gap: 10 },
+  gridRow: { flexDirection: 'row', gap: 10 },
 });

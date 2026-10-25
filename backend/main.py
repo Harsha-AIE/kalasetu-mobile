@@ -1,85 +1,80 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
+from contextlib import asynccontextmanager, suppress
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core.config import settings
-from app.core.database import db_manager
-from app.core.storage import r2_storage, LOCAL_UPLOAD_DIR
 from app.api.v1.api import api_router
+from app.core.config import settings
+from app.core.database import db_manager, ensure_indexes
+from app.core.errors import register_error_handlers
+from app.services.admins import ensure_bootstrap_admin
+from app.services.jobs import jobs_loop
+from app.services.settings import ensure_settings
+from app.services.storage import storage
 
-# Configure logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=settings.LOG_LEVEL.upper(),
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("kalasetu")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Handles startup and shutdown events for the application database connections.
-    """
-    # Startup actions
-    await db_manager.connect_to_db()
+    await db_manager.connect()
+    db = db_manager.db
+    await ensure_indexes(db)
+    await ensure_settings(db)
+    await ensure_bootstrap_admin(db)
+    jobs_task = asyncio.create_task(jobs_loop(db))
+    logger.info("KalaSetu API ready (ENV=%s, OTP_MODE=%s, RAZORPAY_MODE=%s).", settings.ENV, settings.OTP_MODE, settings.RAZORPAY_MODE)
     yield
-    # Shutdown actions
-    await db_manager.close_db_connection()
+    jobs_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await jobs_task
+    await db_manager.close()
 
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="Backend API Ecosystem for the KalaSetu Traditional Art Platform.",
-    version="1.0.0",
-    lifespan=lifespan
+    description="API for the KalaSetu consumer app, artist app, website and admin panel.",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
-# CORS Configuration
-# Allow local React Native Metro bundler/simulators and other client interfaces
+register_error_handlers(app)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Restrict in production
+    allow_origins=settings.cors_origins,
+    # In dev, also allow Expo web / Next dev servers on localhost or the LAN, on any port.
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$" if settings.is_dev else None,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# Register API Router
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
-# Serve locally stored uploads when Cloudflare R2 is not configured (development fallback)
-if not r2_storage.is_configured:
-    LOCAL_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory=LOCAL_UPLOAD_DIR), name="uploads")
+if not storage.uses_r2:
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
 
 
-# Health Check
-@app.get("/health", tags=["System Health"])
-async def health_check():
-    return {
-        "status": "healthy",
-        "project": settings.PROJECT_NAME,
-        "database": "connected" if db_manager.db is not None else "disconnected"
-    }
-
-
-# Global Exception Handler
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.exception(f"Unhandled exception encountered: {exc}")
-    return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={
-            "detail": f"Server Error: {str(exc)}",
-            "error_message": str(exc)
-        }
-    )
+@app.get("/health", tags=["System"])
+async def health():
+    db_ok = False
+    if db_manager.client is not None:
+        with suppress(Exception):
+            await db_manager.client.admin.command("ping")
+            db_ok = True
+    return {"status": "ok" if db_ok else "degraded", "env": settings.ENV, "database": "connected" if db_ok else "disconnected"}
 
 
 if __name__ == "__main__":
     import uvicorn
-    # Allow running directly via python main.py
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=settings.is_dev)

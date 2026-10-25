@@ -1,50 +1,85 @@
-from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, Optional
+"""Password hashing and JWT access/refresh tokens."""
+
+import hashlib
+import hmac
+import secrets
+from datetime import timedelta
+from typing import Any, Literal, Optional
+
+import bcrypt
 import jwt
 from jwt.exceptions import PyJWTError
-from fastapi import HTTPException, status
+
 from app.core.config import settings
+from app.core.errors import unauthorized
+from app.models.base import utcnow
+
+Subject = Literal["consumer", "artist", "admin"]
+TokenType = Literal["access", "refresh"]
 
 
-def create_access_token(subject: str | Any, role: str, expires_delta: Optional[timedelta] = None) -> str:
-    """
-    Creates a JWT access token containing subject (user_id/phone) and user role.
-    """
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(
-            minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
-        )
-    
-    to_encode = {
-        "exp": expire,
-        "sub": str(subject),
-        "role": role
-    }
-    
-    encoded_jwt = jwt.encode(
-        to_encode,
-        settings.JWT_SECRET_KEY,
-        algorithm=settings.JWT_ALGORITHM
-    )
-    return encoded_jwt
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def decode_token(token: str) -> Dict[str, Any]:
-    """
-    Decodes the JWT token and verifies signature, expiration, and claims.
-    """
+def verify_password(password: str, hashed: Optional[str]) -> bool:
+    if not hashed:
+        return False
     try:
-        payload = jwt.decode(
-            token,
-            settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM]
-        )
-        return payload
+        return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+def keyed_hash(value: str) -> str:
+    """HMAC-SHA256 with the server secret. Used for OTP codes and refresh-token ids at rest."""
+    return hmac.new(settings.JWT_SECRET_KEY.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def new_token_id() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def _encode(claims: dict[str, Any]) -> str:
+    return jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def create_access_token(subject_id: str, role: Subject, session_id: str) -> str:
+    now = utcnow()
+    return _encode(
+        {
+            "sub": subject_id,
+            "role": role,
+            "typ": "access",
+            "sid": session_id,
+            "iat": now,
+            "exp": now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES),
+        }
+    )
+
+
+def create_refresh_token(subject_id: str, role: Subject, session_id: str, token_id: str) -> str:
+    now = utcnow()
+    return _encode(
+        {
+            "sub": subject_id,
+            "role": role,
+            "typ": "refresh",
+            "sid": session_id,
+            "jti": token_id,
+            "iat": now,
+            "exp": now + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS),
+        }
+    )
+
+
+def decode_token(token: str, expected_type: TokenType = "access") -> dict[str, Any]:
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise unauthorized("Your session has expired. Please sign in again.", code="token_expired")
     except PyJWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise unauthorized("Invalid token.", code="invalid_token")
+    if payload.get("typ") != expected_type or not payload.get("sub") or payload.get("role") not in ("consumer", "artist", "admin"):
+        raise unauthorized("Invalid token.", code="invalid_token")
+    return payload

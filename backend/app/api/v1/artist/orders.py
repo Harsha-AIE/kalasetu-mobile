@@ -1,101 +1,46 @@
-from typing import List
-from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, status
+"""Artist orders (A7) and pickup (A8). OWNER: BE-MONEY.
+
+Responses use ArtistOrder: buyer first name + city only. The artist never moves logistics
+status; POST /{id}/ready is the one exception (pickup_scheduled -> ready_for_pickup, with the
+packing checklist complete). Logic in app/services/orders.py.
+"""
+
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from app.api.deps import get_current_artist
 from app.core.database import get_db
-from app.api.deps import get_current_active_artist
-from app.schemas.user import User
-from app.schemas.order import Order, OrderStatusUpdate
-from bson import ObjectId
+from app.schemas.order import ArtistOrder, ArtistOrderList, PackingUpdate
+from app.services import orders as order_service
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[Order])
-async def get_artist_sales_orders(
-    current_user: User = Depends(get_current_active_artist),
-    db=Depends(get_db)
+@router.get("", response_model=ArtistOrderList)
+async def list_orders(
+    tab: Optional[Literal["pickup", "in_transit", "completed", "other"]] = None,
+    artist: dict = Depends(get_current_artist),
+    db: AsyncIOMotorDatabase = Depends(get_db),
 ):
-    """
-    Retrieve all orders placed for artworks owned by this artist.
-    """
-    cursor = db.orders.find({"artistId": str(current_user.id)})
-    orders = await cursor.to_list(length=100)
-    return [Order(**ord) for ord in orders]
+    return await order_service.artist_order_list(db, artist, tab)
 
 
-@router.put("/{order_id}/status", response_model=Order)
-async def update_order_dispatch_status(
-    order_id: str,
-    payload: OrderStatusUpdate,
-    current_user: User = Depends(get_current_active_artist),
-    db=Depends(get_db)
-):
-    """
-    Update the tracking status of an order (e.g., dispatch, transit, delivery).
-    Recalculates the tracking timeline milestones and marks preceding steps complete.
-    """
-    new_status = payload.status
-    custom_timestamp = payload.timelineText
+@router.get("/{order_id}", response_model=ArtistOrder)
+async def get_order(order_id: str, artist: dict = Depends(get_current_artist), db: AsyncIOMotorDatabase = Depends(get_db)):
+    order = await order_service.get_artist_order(db, artist, order_id)
+    order = await order_service.refresh_due(db, order)
+    return await order_service.artist_order_detail(db, order)
 
-    try:
-        order_query = {"_id": ObjectId(order_id), "artistId": str(current_user.id)}
-    except Exception:
-        order_query = {"id": order_id, "artistId": str(current_user.id)}
 
-    order_doc = await db.orders.find_one(order_query)
-    if not order_doc:
-        # Fallback to string search
-        order_doc = await db.orders.find_one({"id": order_id, "artistId": str(current_user.id)})
-        if not order_doc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Order {order_id} not found or you are not authorized to edit it."
-            )
+@router.put("/{order_id}/packing", response_model=ArtistOrder, summary="Tick the packing checklist")
+async def update_packing(order_id: str, payload: PackingUpdate, artist: dict = Depends(get_current_artist), db: AsyncIOMotorDatabase = Depends(get_db)):
+    order = await order_service.update_packing(db, order_id, artist, payload)
+    return await order_service.artist_order_detail(db, order)
 
-    # Sequence list of statuses
-    status_order = ["placed", "collected", "transit", "out_for_delivery", "delivered"]
-    if new_status not in status_order:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid status '{new_status}' provided."
-        )
 
-    current_idx = status_order.index(new_status)
-    now_str = datetime.now().strftime("%b %d, %Y • %I:%M %p")
-
-    # Update timeline steps
-    timeline = order_doc.get("trackingTimeline", [])
-    updated_timeline = []
-
-    for step in timeline:
-        step_status = step.get("status")
-        if step_status not in status_order:
-            updated_timeline.append(step)
-            continue
-            
-        step_idx = status_order.index(step_status)
-
-        if step_status == new_status:
-            step["completed"] = True
-            step["timestamp"] = custom_timestamp or now_str
-        elif step_idx < current_idx:
-            # Mark preceding steps as completed
-            step["completed"] = True
-            if "Pending" in step.get("timestamp", "") or not step.get("timestamp"):
-                step["timestamp"] = now_str
-        
-        updated_timeline.append(step)
-
-    # Perform DB Update
-    await db.orders.update_one(
-        {"_id": order_doc["_id"]},
-        {
-            "$set": {
-                "status": new_status,
-                "trackingTimeline": updated_timeline
-            }
-        }
-    )
-
-    updated_order_doc = await db.orders.find_one({"_id": order_doc["_id"]})
-    return Order(**updated_order_doc)
+@router.post("/{order_id}/ready", response_model=ArtistOrder, summary="Ready for pickup")
+async def mark_ready(order_id: str, artist: dict = Depends(get_current_artist), db: AsyncIOMotorDatabase = Depends(get_db)):
+    order = await order_service.mark_ready_for_pickup(db, order_id, artist)
+    return await order_service.artist_order_detail(db, order)

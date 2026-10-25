@@ -1,442 +1,307 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import {
+  consumerApi,
+  type Address,
+  type CheckoutSession,
+  type PaymentMethod,
+  type Quote,
+} from '../../../../../shared/src/api';
+import {
+  AppBar,
+  Button,
+  EmptyState,
+  Icon,
+  KText,
+  Screen,
+  StepDots,
+  StickyCTA,
+} from '../../../../../shared/src/ui';
 import { Colors } from '../../../../../shared/src/theme/colors';
-import { Spacing } from '../../../../../shared/src/theme/spacing';
-import { Typography } from '../../../../../shared/src/theme/typography';
-import { Input } from '../../components/Input';
-import { Button } from '../../components/Button';
-import { useCartStore, useOrderStore } from '../../store';
-import { useAppNavigation } from '../../navigation';
+import { font } from '../../../../../shared/src/theme/typography';
+import { toImageSource } from '../../../../../shared/src/utils/images';
+import { useAppNavigation, useBackIntercept } from '../../navigation';
+import { useBagStore, useSavedStore, useUserStore } from '../../store';
+import { t } from '../../i18n';
+import { ErrorView, LoadingView } from '../explore/components/common';
+import { errorMessage, firstName, formatINR, usePlatformRules } from '../explore/components/format';
+import { BillSummary, RakshaCard, totalsFromQuote } from '../cart/components/Money';
+import { AddressSection } from './components/AddressSection';
+import { EscrowFlow } from './components/EscrowFlow';
+import { MockPaymentSheet } from './components/MockPaymentSheet';
+import { PayOption } from './components/PayOption';
 
+const METHODS: { key: PaymentMethod; title: () => string; subtitle?: () => string }[] = [
+  { key: 'upi', title: () => t('checkout.upi'), subtitle: () => t('checkout.upiApps') },
+  { key: 'card', title: () => t('checkout.card') },
+  { key: 'netbanking', title: () => t('checkout.netbanking') },
+];
+
+/** C8 Checkout: money path first, then address and payment method; Razorpay (mock sheet in test mode). */
 export const CheckoutScreen: React.FC = () => {
-  const { goBack, navigate } = useAppNavigation();
-  
-  // Shipping form state pre-seeded as per Figma
-  const [fullName, setFullName] = useState('Arjun Sharma');
-  const [address, setAddress] = useState('42, Heritage Enclave, Civil Lines');
-  const [city, setCity] = useState('Jaipur');
-  const [pincode, setPincode] = useState('302001');
-  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'Card' | 'NetBanking'>('UPI');
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const { goBack, canGoBack, replace, reset, navigate } = useAppNavigation();
+  const items = useBagStore((s) => s.items);
+  const removeFromBag = useBagStore((s) => s.remove);
+  const me = useUserStore((s) => s.me);
+  const { gstPercent, damageHours } = usePlatformRules(items[0]?.pricing);
 
-  const { getSubtotal, getShippingFee, getTotal } = useCartStore();
-  const placeOrder = useOrderStore(state => state.placeOrder);
+  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addressId, setAddressId] = useState<string | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('upi');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [session, setSession] = useState<CheckoutSession | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
-  const subtotal = getSubtotal();
-  const shippingFee = getShippingFee();
-  const total = getTotal();
+  const ids = items.map((i) => i.id);
+  const idsKey = ids.join(',');
 
-  const handlePayNow = () => {
-    // Basic validation
-    const newErrors: { [key: string]: string } = {};
-    if (!fullName) newErrors.fullName = 'Full name is required.';
-    if (!address) newErrors.address = 'Shipping address is required.';
-    if (!city) newErrors.city = 'City is required.';
-    if (!pincode || pincode.length < 6) newErrors.pincode = 'Valid 6-digit Pincode is required.';
+  const load = useCallback(async () => {
+    if (!idsKey) return;
+    setLoadError(null);
+    try {
+      const [list, q] = await Promise.all([consumerApi.addresses(), consumerApi.quote(idsKey.split(','))]);
+      setAddresses(list);
+      setAddressId((cur) => cur ?? (list.find((a) => a.isDefault) ?? list[0])?.id ?? null);
+      setQuote(q);
+    } catch (err) {
+      setLoadError(errorMessage(err, t('checkout.loadError')));
+    }
+  }, [idsKey]);
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const back = () => (canGoBack ? goBack() : reset('Home'));
+
+  const cancelSession = async (message: string) => {
+    const s = session;
+    setSession(null);
+    setPayError(message);
+    if (s) consumerApi.cancelPayment(s.paymentId).catch(() => {});
+  };
+
+  // Android back closes the payment sheet first.
+  useBackIntercept(() => {
+    if (session && !confirming) {
+      cancelSession(t('checkout.paymentCancelled'));
+      return true;
+    }
+    return !!session;
+  }, !!session);
+
+  if (!items.length) {
+    return (
+      <Screen>
+        <AppBar title={t('checkout.title')} onBack={back} backLabel={t('common.back')} />
+        <EmptyState icon="bag" title={t('checkout.emptyCart')} style={styles.empty}>
+          <Button title={t('cart.browse')} block onPress={() => navigate('Discover', { view: 'artworks' })} />
+        </EmptyState>
+      </Screen>
+    );
+  }
+
+  const header = (
+    <AppBar
+      title={t('checkout.title')}
+      onBack={back}
+      backLabel={t('common.back')}
+      right={<KText variant="caption">{t('checkout.step', { current: 2, total: 3 })}</KText>}
+    />
+  );
+
+  if (!addresses || !quote) {
+    return (
+      <Screen scroll={false}>
+        {header}
+        {loadError ? <ErrorView message={loadError} onRetry={load} /> : <LoadingView />}
+      </Screen>
+    );
+  }
+
+  const totals = totalsFromQuote(quote);
+  const total = formatINR(totals.total);
+  const anyUnavailable = quote.lines.some((l) => !l.available);
+  const artists = Array.from(new Set(items.map((i) => i.artistName)));
+  const artistFirst = artists.length === 1 ? firstName(artists[0]) : null;
+
+  const pay = async () => {
+    setPayError(null);
+    if (!addressId) {
+      setPayError(t('checkout.addressNeeded'));
       return;
     }
-
-    setErrors({});
-    setLoading(true);
-
-    // Simulate standard Razorpay payment loading overlay
-    setTimeout(async () => {
-      const order = await placeOrder(
-        { fullName, address, city, pincode },
-        paymentMethod
-      );
-      setLoading(false);
-      if (order) {
-        navigate('TrackOrder', { orderId: order.id });
+    if (anyUnavailable) {
+      setPayError(t('checkout.unavailable'));
+      return;
+    }
+    setStarting(true);
+    try {
+      const s = await consumerApi.checkout({ artworkIds: ids, addressId, paymentMethod: method });
+      if (s.provider === 'mock') {
+        setSession(s);
+      } else {
+        // The native Razorpay checkout module is not bundled in this build.
+        consumerApi.cancelPayment(s.paymentId).catch(() => {});
+        setPayError(t('checkout.liveUnavailable'));
       }
-    }, 1800);
+    } catch (err) {
+      setPayError(errorMessage(err, t('checkout.paymentFailed')));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const confirmMock = async () => {
+    if (!session) return;
+    setConfirming(true);
+    try {
+      const result = await consumerApi.completeMockPayment(session);
+      session.quote.lines.forEach((l) => removeFromBag(l.artworkId));
+      useSavedStore.getState().fetch();
+      setSession(null);
+      const first = result.orders[0];
+      if (first) replace('OrderPlaced', { orderId: first.id, orderIds: result.orders.map((o) => o.id) });
+      else reset('OrdersList');
+    } catch (err) {
+      setSession(null);
+      setPayError(errorMessage(err, t('checkout.paymentFailed')));
+    } finally {
+      setConfirming(false);
+    }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <SafeAreaView style={styles.safeHeader}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={goBack} activeOpacity={0.8}>
-            <Text style={styles.headerIcon}>◀</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Checkout</Text>
-          <View style={styles.headerEmpty} />
-        </View>
-      </SafeAreaView>
+    <View style={styles.flex}>
+      <Screen>
+        {header}
+        <StepDots total={3} current={1} />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {/* Shipping Section */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>📦 Shipping Address</Text>
-          
-          <Input
-            label="FULL NAME"
-            placeholder="Arjun Sharma"
-            value={fullName}
-            onChangeText={(val) => { setFullName(val); setErrors({ ...errors, fullName: '' }); }}
-            error={errors.fullName}
+        <RakshaCard
+          style={styles.mt}
+          title={t('checkout.moneyPath')}
+          text={
+            artistFirst
+              ? t('checkout.heldBody', { amount: total, artist: artistFirst })
+              : t('cart.heldBodyMany', { amount: total })
+          }
+        >
+          <EscrowFlow
+            nodes={[
+              { icon: 'user', label: t('checkout.youPay') },
+              { icon: 'lock', label: t('checkout.kalasetuHolds'), hold: true },
+              { icon: 'package', label: t('checkout.delivered') },
+              { icon: 'bank', label: artistFirst ? t('checkout.artistPaid', { artist: artistFirst }) : t('checkout.artistsPaid') },
+            ]}
           />
-          <Input
-            label="ADDRESS"
-            placeholder="42, Heritage Enclave, Civil Lines"
-            value={address}
-            onChangeText={(val) => { setAddress(val); setErrors({ ...errors, address: '' }); }}
-            error={errors.address}
+        </RakshaCard>
+
+        <View style={styles.lines}>
+          {items.map((a) => {
+            const src = toImageSource(a.imageUrl);
+            const line = quote.lines.find((l) => l.artworkId === a.id);
+            return (
+              <View key={a.id} style={styles.line}>
+                {src ? <Image source={src} style={styles.thumb} accessibilityIgnoresInvertColors /> : <View style={styles.thumb} />}
+                <View style={styles.flex}>
+                  <KText variant="h3">{a.title}</KText>
+                  <KText variant="caption">{t('checkout.byLine', { artist: a.artistName, artForm: a.artForm ?? '' }).replace(/ · $/, '')}</KText>
+                  <KText variant="price">{formatINR(a.pricing.buyerPrice)}</KText>
+                  {line && !line.available ? (
+                    <KText variant="caption" color="roseInk">{t('cart.unavailable')}</KText>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        <KText variant="h3" style={styles.mt2} accessibilityRole="header">{t('checkout.deliverTo')}</KText>
+        <View style={styles.mt1}>
+          <AddressSection
+            addresses={addresses}
+            selectedId={addressId}
+            onSelect={setAddressId}
+            onAdded={(list, added) => {
+              setAddresses(list);
+              if (added) setAddressId(added.id);
+            }}
+            defaultName={me?.name}
+            defaultPhone={me?.phone}
           />
-          <View style={styles.rowFields}>
-            <View style={styles.halfField}>
-              <Input
-                label="CITY"
-                placeholder="Jaipur"
-                value={city}
-                onChangeText={(val) => { setCity(val); setErrors({ ...errors, city: '' }); }}
-                error={errors.city}
-              />
-            </View>
-            <View style={styles.halfField}>
-              <Input
-                label="PINCODE"
-                placeholder="302001"
-                keyboardType="numeric"
-                maxLength={6}
-                value={pincode}
-                onChangeText={(val) => { setPincode(val.replace(/[^0-9]/g, '')); setErrors({ ...errors, pincode: '' }); }}
-                error={errors.pincode}
-              />
-            </View>
-          </View>
         </View>
 
-        {/* Payment Methods Section */}
-        <View style={styles.sectionCard}>
-          <View style={styles.paymentHeader}>
-            <Text style={styles.sectionHeading}>💳 Payment Method</Text>
-            <Text style={styles.securedText}>SECURED BY Razorpay</Text>
-          </View>
-
-          {/* UPI Option */}
-          <TouchableOpacity 
-            style={[styles.paymentOption, paymentMethod === 'UPI' && styles.paymentOptionActive]}
-            onPress={() => setPaymentMethod('UPI')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.radioRow}>
-              <View style={[styles.radioCircle, paymentMethod === 'UPI' && styles.radioActive]}>
-                {paymentMethod === 'UPI' && <View style={styles.radioDot} />}
-              </View>
-              <View style={styles.paymentTextGroup}>
-                <Text style={styles.paymentName}>UPI (GPay, PhonePe, Paytm, etc.)</Text>
-                <Text style={styles.paymentDesc}>Fast & Secure via Razorpay UPI network</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          {/* Card Option */}
-          <TouchableOpacity 
-            style={[styles.paymentOption, paymentMethod === 'Card' && styles.paymentOptionActive]}
-            onPress={() => setPaymentMethod('Card')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.radioRow}>
-              <View style={[styles.radioCircle, paymentMethod === 'Card' && styles.radioActive]}>
-                {paymentMethod === 'Card' && <View style={styles.radioDot} />}
-              </View>
-              <View style={styles.paymentTextGroup}>
-                <Text style={styles.paymentName}>Credit / Debit Card</Text>
-                <Text style={styles.paymentDesc}>Visa, Mastercard, RuPay cards supported</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-
-          {/* Net Banking Option */}
-          <TouchableOpacity 
-            style={[styles.paymentOption, paymentMethod === 'NetBanking' && styles.paymentOptionActive]}
-            onPress={() => setPaymentMethod('NetBanking')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.radioRow}>
-              <View style={[styles.radioCircle, paymentMethod === 'NetBanking' && styles.radioActive]}>
-                {paymentMethod === 'NetBanking' && <View style={styles.radioDot} />}
-              </View>
-              <View style={styles.paymentTextGroup}>
-                <Text style={styles.paymentName}>Net Banking</Text>
-                <Text style={styles.paymentDesc}>All major Indian banks available</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+        <KText variant="h3" style={styles.mt2} accessibilityRole="header">{t('checkout.payWith')}</KText>
+        <View style={[styles.methods, styles.mt1]} accessibilityRole="radiogroup">
+          {METHODS.map((m) => (
+            <PayOption
+              key={m.key}
+              radio
+              title={m.title()}
+              subtitle={m.subtitle?.()}
+              selected={method === m.key}
+              onPress={() => setMethod(m.key)}
+            />
+          ))}
         </View>
 
-        {/* Pricing Summary */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>📋 Order Summary</Text>
-          
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Item Total</Text>
-            <Text style={styles.summaryValue}>₹{subtotal.toLocaleString('en-IN')}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Delivery Fee</Text>
-            <Text style={styles.summaryValue}>
-              {shippingFee === 0 ? 'Free' : `₹${shippingFee}`}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.summaryRow}>
-            <Text style={styles.totalLabel}>Total Payable</Text>
-            <Text style={styles.totalValue}>₹{total.toLocaleString('en-IN')}</Text>
-          </View>
-        </View>
-      </ScrollView>
+        <BillSummary style={styles.mt2} totals={totals} gstPercent={gstPercent} totalLabel={t('checkout.totalHeld')} />
 
-      {/* Pay Now Bottom CTA */}
-      <View style={styles.bottomBar}>
+        {damageHours ? (
+          <View style={[styles.note, styles.mt1]}>
+            <Icon name="undo" size={16} color={Colors.muted} />
+            <KText variant="caption" style={styles.flex}>{t('checkout.damageNote', { hours: damageHours })}</KText>
+          </View>
+        ) : null}
+      </Screen>
+
+      <StickyCTA style={styles.cta}>
+        {payError ? (
+          <View style={styles.err} accessibilityLiveRegion="polite">
+            <Icon name="alert" size={16} color={Colors.roseInk} />
+            <Text style={styles.errText}>{payError}</Text>
+          </View>
+        ) : null}
         <Button
-          title={loading ? 'Processing...' : `Pay Now ₹${total.toLocaleString('en-IN')} ➜`}
-          onPress={handlePayNow}
-          loading={loading}
-          style={styles.payBtn}
+          title={t('checkout.pay', { amount: total })}
+          icon="lock"
+          size="lg"
+          block
+          loading={starting}
+          disabled={anyUnavailable}
+          onPress={pay}
         />
-      </View>
+        <KText variant="caption" center style={styles.secured}>{t('checkout.securedBy')}</KText>
+      </StickyCTA>
 
-      {/* Payment Loading Overlay */}
-      {loading && (
-        <View style={styles.overlay}>
-          <View style={styles.loaderCard}>
-            <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.loaderTitle}>Securing Payment</Text>
-            <Text style={styles.loaderBody}>Connecting to Razorpay gateway network...</Text>
-          </View>
-        </View>
-      )}
+      <MockPaymentSheet
+        visible={!!session}
+        amount={formatINR(session?.amount ?? totals.total)}
+        busy={confirming}
+        onSucceed={confirmMock}
+        onFail={() => cancelSession(t('checkout.paymentFailed'))}
+        onCancel={() => cancelSession(t('checkout.paymentCancelled'))}
+      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  safeHeader: {
-    backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.md,
-    height: 56,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.inputBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-  },
-  headerIcon: {
-    fontSize: 16,
-    color: Colors.secondary,
-  },
-  headerEmpty: {
-    width: 36,
-  },
-  scrollContent: {
-    padding: Spacing.xl,
-    paddingBottom: 110,
-  },
-  sectionCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.xl,
-    marginBottom: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.02,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  sectionHeading: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginBottom: Spacing.lg,
-  },
-  rowFields: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  halfField: {
-    width: '48%',
-  },
-  paymentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.md,
-  },
-  securedText: {
-    fontFamily: Typography.families.sans,
-    fontSize: 9,
-    fontWeight: Typography.weights.bold,
-    color: Colors.success,
-    backgroundColor: Colors.successLight,
-    paddingHorizontal: Spacing.xs * 1.5,
-    paddingVertical: 3,
-    borderRadius: 4,
-    letterSpacing: 0.5,
-  },
-  paymentOption: {
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    backgroundColor: Colors.inputBg,
-  },
-  paymentOptionActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
-  },
-  radioRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  radioCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: Colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.md,
-  },
-  radioActive: {
-    borderColor: Colors.primary,
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.primary,
-  },
-  paymentTextGroup: {
-    flex: 1,
-  },
-  paymentName: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textPrimary,
-  },
-  paymentDesc: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption + 1,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
-  },
-  summaryLabel: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    color: Colors.textSecondary,
-  },
-  summaryValue: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm + 1,
-    fontWeight: Typography.weights.semibold,
-    color: Colors.textPrimary,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: Spacing.md,
-  },
-  totalLabel: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body + 1,
-    fontWeight: Typography.weights.bold,
-    color: Colors.textPrimary,
-  },
-  totalValue: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.bold,
-    color: Colors.primary,
-  },
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 84,
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderColor: Colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.sm,
-  },
-  payBtn: {
-    width: '100%',
-    height: 50,
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(28, 27, 31, 0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 99,
-  },
-  loaderCard: {
-    width: '80%',
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.xxl,
-    alignItems: 'center',
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  loaderTitle: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.xs,
-  },
-  loaderBody: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  }
+  flex: { flex: 1 },
+  empty: { marginTop: 32 },
+  mt1: { marginTop: 10 },
+  mt: { marginTop: 16 },
+  mt2: { marginTop: 24 },
+  lines: { gap: 12, marginTop: 16 },
+  line: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: Colors.creamDeep },
+  methods: { gap: 8 },
+  note: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  cta: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
+  secured: { fontSize: 12.5 },
+  err: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
+  errText: { ...font('sans', 500), fontSize: 13.5, lineHeight: 18, color: Colors.roseInk, flex: 1 },
 });

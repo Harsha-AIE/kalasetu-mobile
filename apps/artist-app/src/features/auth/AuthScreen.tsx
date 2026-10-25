@@ -1,273 +1,298 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../../../../../shared/src/theme/colors';
-import { Spacing } from '../../../../../shared/src/theme/spacing';
-import { Typography } from '../../../../../shared/src/theme/typography';
-import { Input } from '../../components/Input';
-import { Button } from '../../components/Button';
-import { useArtistAuthStore } from '../../store';
+import { Radius } from '../../../../../shared/src/theme/spacing';
+import { font } from '../../../../../shared/src/theme/typography';
+import { formatPhone } from '../../../../../shared/src/utils/format';
+import { toImageSource } from '../../../../../shared/src/utils/images';
+import type { AppLanguage } from '../../../../../shared/src/api';
+import {
+  Button,
+  Field,
+  Icon,
+  Input,
+  KText,
+  OTPInput,
+  PhoneInput,
+  Screen,
+  StepLine,
+  TrustStrip,
+} from '../../../../../shared/src/ui';
 import { useAppNavigation } from '../../navigation';
+import { useArtistAuthStore } from '../../store';
+import { t } from '../../i18n';
+import { errorText } from '../dashboard/useRemote';
+import { LanguageTiles } from './LanguageTiles';
 
+type Stage = 'phone' | 'otp' | 'name';
+
+const OTP_LENGTH = 6;
+
+/** A1 Login: language tiles (visual), phone, OTP, then a name step for new artists. */
 export const AuthScreen: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'login' | 'signup'>('login');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  
-  const login = useArtistAuthStore((state: any) => state.login);
-  const register = useArtistAuthStore((state: any) => state.register);
   const { reset } = useAppNavigation();
+  const requestOtp = useArtistAuthStore((s) => s.requestOtp);
+  const verifyOtp = useArtistAuthStore((s) => s.verifyOtp);
+  const updateMe = useArtistAuthStore((s) => s.updateMe);
 
-  const handleAuth = async () => {
-    if (activeTab === 'signup' && !name.trim()) {
-      setError('Please enter your full name.');
-      return;
-    }
-    if (!phone) {
-      setError('Please enter your mobile number.');
-      return;
-    }
-    if (phone.length < 10) {
-      setError('Please enter a valid 10-digit mobile number.');
-      return;
-    }
-    if (!password) {
-      setError('Please enter your password.');
-      return;
-    }
-    if (activeTab === 'signup' && password.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
+  const [stage, setStage] = useState<Stage>('phone');
+  const [language, setLanguage] = useState<AppLanguage>('en');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [testMode, setTestMode] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const verifying = useRef(false);
 
-    setError('');
-    setLoading(true);
+  // Resend countdown.
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const id = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
+
+  // Login always lands on Dashboard; the navigation guard sends unverified artists to Verification.
+  const finish = () => reset('Dashboard');
+
+  const sendOtp = async (isResend = false) => {
+    if (phone.length !== 10) {
+      setError(t('login.invalidPhone'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
-      if (activeTab === 'signup') {
-        await register(phone, password, name);
-      } else {
-        await login(phone, password);
-      }
-      setLoading(false);
-      reset('Dashboard');
-    } catch (err: any) {
-      setLoading(false);
-      setError(err.message || 'Authentication failed. Please check backend connection.');
+      const res = await requestOtp(phone);
+      setTestMode(res.mode === 'test');
+      setResendIn(res.resendInSeconds || 30);
+      setOtp('');
+      setStage('otp');
+      if (isResend) setNotice(t('login.otpResent'));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
     }
   };
 
+  const submitOtp = async (code = otp) => {
+    if (code.length !== OTP_LENGTH) {
+      setError(t('login.invalidOtp'));
+      return;
+    }
+    if (verifying.current) return;
+    verifying.current = true;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await verifyOtp(phone, code);
+      if (res.needsName) {
+        setStage('name');
+      } else {
+        finish();
+      }
+    } catch (err) {
+      setError(errorText(err));
+      setOtp('');
+    } finally {
+      verifying.current = false;
+      setBusy(false);
+    }
+  };
+
+  const saveName = async () => {
+    const clean = name.trim();
+    if (!clean) {
+      setError(t('login.nameRequired'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await updateMe({ name: clean });
+      finish();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stepIndex = stage === 'name' ? 3 : stage === 'otp' ? 2 : phone.length > 0 ? 1 : 0;
+
   return (
-    <ScrollView contentContainerStyle={styles.scrollContainer} style={styles.container}>
-      <View style={styles.logoContainer}>
-        <View style={styles.brushIcon}>
-          <Text style={styles.brushText}>🎨</Text>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Screen contentStyle={styles.content}>
+        <View style={styles.brand}>
+          <Image source={toImageSource('mock:logo')} style={styles.logo} resizeMode="contain" accessibilityLabel="KalaSetu" />
+          <Text style={styles.eyebrow}>{t('login.eyebrow')}</Text>
         </View>
-        <Text style={styles.logoTitle}>KalaSetu</Text>
-        <Text style={styles.logoSubtitle}>ARTIST WORKSPACE</Text>
-      </View>
 
-      {/* Tabs */}
-      <View style={styles.tabContainer}>
-        <TouchableOpacity 
-          style={[styles.tab, activeTab === 'login' && styles.activeTab]}
-          onPress={() => { setActiveTab('login'); setError(''); }}
-        >
-          <Text style={[styles.tabText, activeTab === 'login' && styles.activeTabText]}>Sign In</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.tab, activeTab === 'signup' && styles.activeTab]}
-          onPress={() => { setActiveTab('signup'); setError(''); }}
-        >
-          <Text style={[styles.tabText, activeTab === 'signup' && styles.activeTabText]}>Sign Up</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.formCard}>
-        {activeTab === 'signup' && (
-          <Input
-            label="FULL NAME"
-            placeholder="Enter your full name"
-            value={name}
-            onChangeText={(val: string) => {
-              setName(val);
-              setError('');
-            }}
-          />
-        )}
-
-        <Input
-          label="PHONE NUMBER"
-          placeholder="Enter mobile number"
-          keyboardType="phone-pad"
-          maxLength={10}
-          value={phone}
-          onChangeText={(val: string) => {
-            setPhone(val.replace(/[^0-9]/g, ''));
-            setError('');
-          }}
+        <StepLine
+          steps={[t('login.stepLanguage'), t('login.stepPhone'), t('login.stepOtp')]}
+          current={stepIndex}
+          style={styles.steps}
         />
 
-        <Input
-          label="PASSWORD"
-          placeholder={activeTab === 'signup' ? "Create a password (min 6 chars)" : "Enter password"}
-          secureTextEntry
-          value={password}
-          onChangeText={(val: string) => {
-            setPassword(val);
-            setError('');
-          }}
-        />
+        {stage === 'phone' ? (
+          <>
+            <KText variant="display" style={styles.title} accessibilityRole="header">{t('login.title')}</KText>
+            <KText variant="bodySm" color="muted" style={{ fontSize: 15 }}>{t('login.chooseLanguage')}</KText>
+            <View style={styles.block}>
+              <LanguageTiles value={language} onChange={setLanguage} />
+              {language !== 'en' ? (
+                <View style={styles.langNote}>
+                  <Icon name="globe" size={18} color={Colors.skyInk} />
+                  <Text style={styles.langNoteText}>{t('login.languageNote')}</Text>
+                </View>
+              ) : null}
+            </View>
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            <PhoneInput
+              label={t('login.phoneLabel')}
+              value={phone}
+              onChangeText={(v) => {
+                setPhone(v.replace(/\D/g, '').slice(0, 10));
+                if (error) setError(null);
+              }}
+              error={error}
+              placeholder="98765 43210"
+              returnKeyType="done"
+              onSubmitEditing={() => sendOtp()}
+              containerStyle={styles.phoneField}
+              style={styles.phoneText}
+            />
+            <Button
+              title={t('login.sendOtp')}
+              size="lg"
+              block
+              loading={busy}
+              disabled={phone.length !== 10}
+              onPress={() => sendOtp()}
+              iconRight="chev-r"
+            />
+          </>
+        ) : null}
 
-        {activeTab === 'login' && (
-          <TouchableOpacity style={styles.forgotButton}>
-            <Text style={styles.forgotText}>Forgot Password?</Text>
-          </TouchableOpacity>
-        )}
+        {stage === 'otp' ? (
+          <>
+            <KText variant="display" style={styles.title} accessibilityRole="header">{t('login.otpTitle')}</KText>
+            <View style={styles.sentRow}>
+              <KText variant="body" style={{ flex: 1 }}>{t('login.otpSent', { phone: formatPhone(phone) })}</KText>
+              <Pressable
+                onPress={() => {
+                  setStage('phone');
+                  setOtp('');
+                  setError(null);
+                  setNotice(null);
+                }}
+                accessibilityRole="button"
+                style={styles.linkBtn}
+              >
+                <Text style={styles.link}>{t('login.changeNumber')}</Text>
+              </Pressable>
+            </View>
 
-        <Button
-          title={loading ? "Connecting..." : (activeTab === 'signup' ? "Create Account" : "Sign In")}
-          onPress={handleAuth}
-          loading={loading}
-          style={styles.submitBtn}
-        />
-      </View>
+            <Field label={t('login.otpLabel')} error={error} style={styles.block}>
+              <OTPInput
+                value={otp}
+                big
+                autoFocus
+                error={!!error}
+                length={OTP_LENGTH}
+                onChange={(v) => {
+                  setOtp(v);
+                  if (error) setError(null);
+                }}
+                onComplete={(v) => submitOtp(v)}
+              />
+            </Field>
 
+            {testMode ? <TrustStrip icon="key" text={t('login.testModeHint')} style={styles.gapBelow} /> : null}
+            {notice ? <KText variant="caption" style={styles.gapBelow}>{notice}</KText> : null}
 
-      <View style={styles.supportNote}>
-        <Text style={styles.supportNoteText}>
-          Need help registering as an authenticated artisan? 
-        </Text>
-        <TouchableOpacity>
-          <Text style={styles.supportLinkText}> Contact KalaSetu Support</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+            <Button
+              title={t('login.continue')}
+              size="lg"
+              block
+              loading={busy}
+              disabled={otp.length !== OTP_LENGTH}
+              onPress={() => submitOtp()}
+            />
+            <View style={styles.resendRow}>
+              {resendIn > 0 ? (
+                <KText variant="caption">{t('login.resendIn', { seconds: resendIn })}</KText>
+              ) : (
+                <Button title={t('login.resend')} variant="ghost" icon="refresh" onPress={() => sendOtp(true)} disabled={busy} />
+              )}
+            </View>
+          </>
+        ) : null}
+
+        {stage === 'name' ? (
+          <>
+            <KText variant="display" style={styles.title} accessibilityRole="header">{t('login.nameTitle')}</KText>
+            <KText variant="body" color="muted">{t('login.nameBody')}</KText>
+            <Input
+              label={t('login.nameLabel')}
+              value={name}
+              onChangeText={(v) => {
+                setName(v);
+                if (error) setError(null);
+              }}
+              error={error}
+              placeholder={t('login.namePlaceholder')}
+              autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={saveName}
+              containerStyle={styles.block}
+              style={styles.phoneText}
+            />
+            <Button title={t('login.saveName')} size="lg" block loading={busy} onPress={saveName} />
+          </>
+        ) : null}
+
+        <View style={styles.privacy}>
+          <Icon name="lock" size={16} color={Colors.muted} />
+          <KText variant="caption" center>{t('login.privacy')}</KText>
+        </View>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContainer: {
-    padding: Spacing.xl,
-    justifyContent: 'center',
-    minHeight: '100%',
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: Spacing.xxl,
-    marginTop: Spacing.lg,
-  },
-  brushIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.sm,
-  },
-  brushText: {
-    fontSize: 32,
-  },
-  logoTitle: {
-    fontFamily: Typography.families.serif,
-    fontSize: Typography.sizes.logo,
-    fontWeight: Typography.weights.bold,
-    color: Colors.secondary,
-  },
-  logoSubtitle: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.caption,
-    fontWeight: Typography.weights.semibold,
-    color: Colors.textMuted,
-    letterSpacing: 2,
-    marginTop: Spacing.xs,
-  },
-  tabContainer: {
+  content: { paddingTop: 8, paddingBottom: 32 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60 },
+  logo: { width: 68, height: 40, borderRadius: 8 },
+  eyebrow: { ...font('sans', 600), fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: Colors.terracottaDeep },
+  steps: { marginTop: 8 },
+  title: { fontSize: 26, marginTop: 20, marginBottom: 4 },
+  block: { marginTop: 12 },
+  langNote: {
     flexDirection: 'row',
-    backgroundColor: Colors.border,
-    borderRadius: Spacing.borderRadiusMd,
-    padding: Spacing.xs,
-    marginBottom: Spacing.xl,
+    gap: 8,
+    alignItems: 'flex-start',
+    marginTop: 10,
+    padding: 10,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.skyTint,
   },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-    borderRadius: Spacing.borderRadiusSm * 1.5,
-  },
-  activeTab: {
-    backgroundColor: Colors.white,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  tabText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.semibold,
-    color: Colors.textSecondary,
-  },
-  activeTabText: {
-    color: Colors.primary,
-    fontWeight: Typography.weights.bold,
-  },
-  formCard: {
-    backgroundColor: Colors.white,
-    borderRadius: Spacing.borderRadiusLg,
-    padding: Spacing.xl,
-    shadowColor: Colors.cardShadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.03,
-    shadowRadius: 10,
-    elevation: 3,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  forgotButton: {
-    alignSelf: 'flex-end',
-    marginBottom: Spacing.lg,
-  },
-  forgotText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-    textDecorationLine: 'underline',
-  },
-  submitBtn: {
-    marginTop: Spacing.xs,
-  },
-  errorText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.danger,
-    marginBottom: Spacing.sm,
-  },
-  supportNote: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginVertical: Spacing.xxl,
-  },
-  supportNoteText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.textSecondary,
-  },
-  supportLinkText: {
-    fontFamily: Typography.families.sans,
-    fontSize: Typography.sizes.bodySm,
-    color: Colors.primary,
-    fontWeight: Typography.weights.bold,
-  }
+  langNoteText: { ...font('sans', 500), fontSize: 14, lineHeight: 19, color: Colors.skyInk, flex: 1 },
+  phoneField: { marginTop: 20 },
+  phoneText: { fontSize: 19, minHeight: 52 },
+  sentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  linkBtn: { minHeight: 48, justifyContent: 'center' },
+  link: { ...font('sans', 600), fontSize: 15, color: Colors.terracottaDeep, textDecorationLine: 'underline' },
+  gapBelow: { marginBottom: 12 },
+  resendRow: { alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: 8 },
+  privacy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 24 },
 });

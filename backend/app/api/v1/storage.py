@@ -1,64 +1,38 @@
-import re
-import uuid
-from fastapi import APIRouter, UploadFile, File, HTTPException, Request, status
-from app.core.storage import r2_storage
+"""POST /storage/upload: authenticated uploads (any signed-in consumer, artist or admin)."""
+
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+
+from app.api.deps import Principal, get_current_principal
+from app.core.config import settings
+from app.schemas.common import APIModel
+from app.services.storage import UploadKind, store_upload
 
 router = APIRouter()
 
 
-@router.post("/upload")
-async def upload_image_file(
+class UploadResult(APIModel):
+    url: str
+    key: str
+    filename: str  # kept for older clients; same as the last part of key
+    contentType: str
+    size: int
+    width: int | None = None
+    height: int | None = None
+
+
+@router.post("/upload", response_model=UploadResult)
+async def upload_file(
     request: Request,
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    kind: UploadKind = Form("artwork"),
+    principal: Principal = Depends(get_current_principal),
 ):
+    """Multipart field `file`, optional field `kind`.
+
+    Images (JPEG/PNG/WebP) for every kind; PDF also for `document` and `support`.
+    `artwork` photos must be at least MIN_ARTWORK_LONG_SIDE_PX on the long side.
     """
-    Upload an image or attachment file to Cloudflare R2 storage
-    (or to backend/uploads when R2 is not configured).
-    Returns the public URL of the uploaded resource.
-    """
-    # Verify file type is an image or valid attachment
-    content_type = file.content_type
-    if not content_type or not (
-        content_type.startswith("image/")
-        or content_type in ["application/pdf", "image/png", "image/jpeg"]
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported file format. Please upload an image or PDF."
-        )
-
-    # Read bytes
-    try:
-        file_bytes = await file.read()
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to read upload file: {e}"
-        )
-
-    # Generate a unique secure name (extension restricted to short alphanumerics,
-    # so a crafted filename can't inject path separators)
-    filename = file.filename or ""
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if not re.fullmatch(r"[a-z0-9]{1,5}", ext):
-        ext = "jpg"
-    unique_filename = f"{uuid.uuid4().hex}.{ext}"
-
-    # Upload to Cloudflare R2 S3-Compatible bucket (or local fallback)
-    try:
-        public_url = await r2_storage.upload_file(
-            file_bytes=file_bytes,
-            file_name=unique_filename,
-            content_type=content_type,
-            base_url=str(request.base_url)
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Storage upload failed: {e}"
-        )
-
-    return {
-        "filename": unique_filename,
-        "url": public_url
-    }
+    # Read one byte past the limit so oversize files are rejected without buffering everything.
+    data = await file.read(settings.MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    stored = await store_upload(data, file.content_type, kind, principal.id, str(request.base_url))
+    return UploadResult(**stored.__dict__, filename=stored.key.rsplit("/", 1)[-1])

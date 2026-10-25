@@ -1,0 +1,40 @@
+# Local development stack: MongoDB 7 + the KalaSetu API.
+#   docker compose up -d mongo          # database only (run the API with uvicorn on the host)
+#   docker compose up -d --build        # database + API in containers
+name: kalasetu
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: kalasetu-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: kalasetu-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGODB_URL: mongodb://mongo:27017
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
+  uploads:

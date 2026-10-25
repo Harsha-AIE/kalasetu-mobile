@@ -5,5 +5,10 @@
   "workspaces": [
     "shared",
     "apps/*"
-  ]
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "start:consumer": "npm run start -w consumer-app",
+    "start:artist": "npm run start -w artist-app"
+  }
 }
