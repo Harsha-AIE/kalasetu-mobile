@@ -5,6 +5,7 @@ Owner per router file (phase 2): BE-CORE (done), BE-CATALOG, BE-MONEY, BE-ADMIN.
 
 from fastapi import APIRouter
 
+from app.api.v1 import cron
 from app.api.v1 import settings as settings_routes
 from app.api.v1 import storage
 from app.api.v1.admin import artists as admin_artists
@@ -40,6 +41,7 @@ from app.core.config import settings
 api_router = APIRouter()
 
 # ---- Shared ------------------------------------------------------------------------------
+api_router.include_router(cron.router, prefix="/cron", tags=["Cron"])
 api_router.include_router(storage.router, prefix="/storage", tags=["Storage"])
 
 # ---- Public (no login) -------------------------------------------------------------------

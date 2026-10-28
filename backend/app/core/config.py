@@ -74,7 +74,8 @@ class Settings(BaseSettings):
     R2_ENDPOINT: Optional[str] = None
     R2_PUBLIC_URL: Optional[str] = None
 
-    JOBS_INTERVAL_SECONDS: int = 300
+    JOBS_INTERVAL_SECONDS: int = 300  # 0 turns the in-process loop off (serverless hosts)
+    CRON_SECRET: str = ""  # enables GET /api/v1/cron/jobs (Vercel Cron)
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

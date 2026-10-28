@@ -1,0 +1,9 @@
+venv/
+.venv/
+__pycache__/
+**/__pycache__/
+.env
+uploads/*
+!uploads/seed/
+docker-compose.yml
+Dockerfile
