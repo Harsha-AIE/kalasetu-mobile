@@ -32,9 +32,9 @@ from app.api.v1.consumer import reviews as consumer_reviews
 from app.api.v1.consumer import shelf as consumer_shelf
 from app.api.v1.consumer import wishlist as consumer_wishlist
 from app.api.v1.me import build_me_router
-from app.api.v1.public import catalog as public_catalog
-from app.api.v1.public import site as public_site
-from app.api.v1.public import webhooks as public_webhooks
+from app.api.v1.public_routes import catalog as public_catalog
+from app.api.v1.public_routes import site as public_site
+from app.api.v1.public_routes import webhooks as public_webhooks
 from app.api.v1.support import build_support_router
 from app.core.config import settings
 

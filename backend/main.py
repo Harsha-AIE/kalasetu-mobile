@@ -60,8 +60,13 @@ app.add_middleware(
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 if not storage.uses_r2:
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+    # Read-only on serverless hosts (Vercel): the bundled uploads/seed folder is served as is.
+    with suppress(OSError):
+        settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    if settings.upload_dir.is_dir():
+        app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+    else:
+        logger.warning("Upload folder %s is missing; /uploads is not served.", settings.upload_dir)
 
 
 @app.get("/health", tags=["System"])
