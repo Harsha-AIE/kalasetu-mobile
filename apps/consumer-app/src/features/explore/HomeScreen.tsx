@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { publicApi, type ArtworkCard, type HomeFeed } from '../../../../../shared/src/api';
-import { AppBar, Button, IconButton, KText, Screen, SectionHeader, TrustStrip } from '../../../../../shared/src/ui';
+import { AppBar, Button, IconButton, KText, Screen, SectionHeader, SectionPanel, TrustStrip } from '../../../../../shared/src/ui';
 import { useAppNavigation } from '../../navigation';
 import { useUserStore } from '../../store';
 import { t } from '../../i18n';
@@ -81,60 +81,61 @@ export const HomeScreen: React.FC = () => {
       ) : null}
 
       {feed.artForms.length ? (
-        <View style={styles.block}>
+        <SectionPanel style={styles.block}>
           <SectionHeader title={t('home.explore')} />
           <ArtFormCircles
+            bleed={false}
             forms={feed.artForms}
             onPick={(f) => navigate('Discover', f ? { artForm: f.name, view: 'artworks' } : { view: 'artworks' })}
           />
-        </View>
+        </SectionPanel>
       ) : null}
 
       <TrustStrip text={t('raksha.strip')} style={styles.gap} />
 
       {feed.newlyVerifiedArtists.length ? (
-        <View style={styles.block}>
+        <SectionPanel style={styles.block}>
           <SectionHeader
             title={t('home.newlyVerified')}
             actionLabel={t('common.seeAll')}
             onAction={() => navigate('Discover', { view: 'artists' })}
           />
-          <ArtistRow artists={feed.newlyVerifiedArtists} onOpen={(a) => openArtist(a.id)} />
-        </View>
+          <ArtistRow bleed={false} artists={feed.newlyVerifiedArtists} onOpen={(a) => openArtist(a.id)} />
+        </SectionPanel>
       ) : null}
 
       {feed.featured.length ? (
-        <View style={styles.block}>
+        <SectionPanel style={styles.block}>
           <SectionHeader title={t('home.featured')} />
-          <HRow>
+          <HRow bleed={false}>
             {feed.featured.map((a) => (
               <MiniArtwork key={a.id} item={a} width={150} onPress={() => openArtwork(a)} />
             ))}
           </HRow>
-        </View>
+        </SectionPanel>
       ) : null}
 
       {feed.sponsored.length ? (
-        <View style={styles.block}>
+        <SectionPanel style={styles.block}>
           <SectionHeader title={t('home.sponsored')} />
           {feed.sponsored.length === 1 ? (
             <SponsoredCard full item={feed.sponsored[0]} onPress={() => openArtwork(feed.sponsored[0])} />
           ) : (
-            <HRow>
+            <HRow bleed={false}>
               {feed.sponsored.map((a) => (
                 <SponsoredCard key={a.id} item={a} onPress={() => openArtwork(a)} />
               ))}
             </HRow>
           )}
           {feed.sponsoredArtists.length ? (
-            <ArtistRow artists={feed.sponsoredArtists} onOpen={(a) => openArtist(a.id)} />
+            <ArtistRow bleed={false} artists={feed.sponsoredArtists} onOpen={(a) => openArtist(a.id)} />
           ) : null}
           <KText variant="caption">{t('home.sponsoredNote')}</KText>
-        </View>
+        </SectionPanel>
       ) : null}
 
       {pairs.length ? (
-        <View style={styles.block}>
+        <SectionPanel style={styles.block}>
           <SectionHeader
             title={t('home.newArrivals')}
             actionLabel={t('common.seeAll')}
@@ -155,7 +156,7 @@ export const HomeScreen: React.FC = () => {
             block
             onPress={() => navigate('Discover', { view: 'artworks' })}
           />
-        </View>
+        </SectionPanel>
       ) : null}
     </Screen>
   );
@@ -163,6 +164,6 @@ export const HomeScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   gap: { marginTop: 16 },
-  block: { marginTop: 28, gap: 12 },
+  block: { marginTop: 28 },
   gridRow: { flexDirection: 'row', gap: 12 },
 });

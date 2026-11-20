@@ -86,7 +86,7 @@ def oid() -> ObjectId:
 
 def default_assets_dir() -> Optional[Path]:
     here = Path(__file__).resolve()
-    for candidate in (here.parents[2] / "seed_assets", here.parents[4] / "design-concepts" / "assets", here.parents[5] / "design-concepts" / "assets"):
+    for candidate in (here.parents[2] / "uploads" / "seed", here.parents[2] / "seed_assets", here.parents[4] / "design-concepts" / "assets", here.parents[5] / "design-concepts" / "assets"):
         if (candidate / "logo.png").exists():
             return candidate
     return None
@@ -103,8 +103,11 @@ def prepare_images(base_url: str, assets_dir: Optional[Path]) -> dict[str, str]:
         raise RuntimeError("Design images not found. Pass --assets <dir with the PNGs from design-concepts/assets>.")
     for name in ASSET_NAMES:
         if (src / name).exists():
-            shutil.copyfile(src / name, out_dir / name)
+            source_file = src / name
+            destination_file = out_dir / name
 
+            if source_file.resolve() != destination_file.resolve():
+                shutil.copyfile(source_file, destination_file)
     def derive(source: str, target: str, box: tuple[float, float, float, float], sepia: bool = False) -> None:
         path = out_dir / source
         if not path.exists() or (out_dir / target).exists():
@@ -183,15 +186,25 @@ async def run_seed(
     strict_sold: bool = False,
     assets_dir: Optional[Path] = None,
 ) -> str:
-    if not reset and await db.users.estimated_document_count() > 0:
-        return "Database already has data; nothing seeded. Run with reset to replace it."
-    for name in COLLECTIONS:
-        await db[name].delete_many({})
-    await ensure_indexes(db)
+    # Without --reset, never overwrite a partially populated database.
+    # The old guard checked only users, so settings could still collide on _id="platform".
+    if not reset:
+        for name in COLLECTIONS:
+            if await db[name].find_one({}, {"_id": 1}) is not None:
+                return (
+                    f"Database already has data in '{name}'; nothing seeded. "
+                    "Use --reset only for a disposable development database."
+                )
 
+    # Validate/load assets before any destructive reset.
     clock = Clock(fixed_dates)
     T = clock.at
     img = prepare_images(base_url or env.PUBLIC_BASE_URL or "http://localhost:8000", assets_dir)
+
+    if reset:
+        for name in COLLECTIONS:
+            await db[name].delete_many({})
+    await ensure_indexes(db)
     s = PlatformSettings()
     now = T(10, 16, 9, 41)
 

@@ -637,6 +637,7 @@ const check = (
   documents: [],
   details: {},
   note: note ?? null,
+  uploadedAt: date,
   submittedAt: date,
   verifiedAt: status === 'verified' ? date : null,
 });
@@ -645,6 +646,9 @@ export const RAJESH_VERIFICATION: Verification = {
   status: 'verified',
   checksDone: 5,
   checksTotal: 5,
+  uploadedChecks: 5,
+  submittedChecks: 5,
+  underReview: false,
   checks: [
     check('id_proof', 'ID proof', 'verified', '2026-08-04T12:00:00+05:30'),
     check('bank', 'Bank account', 'verified', '2026-08-04T12:00:00+05:30', 'SBI ····4417'),
@@ -660,6 +664,9 @@ export const LAKSHMI_VERIFICATION: Verification = {
   status: 'in_progress',
   checksDone: 3,
   checksTotal: 5,
+  uploadedChecks: 3,
+  submittedChecks: 3,
+  underReview: false,
   checks: [
     check('id_proof', 'ID proof', 'verified', '2026-10-08T12:00:00+05:30'),
     check('bank', 'Bank account', 'verified', '2026-10-08T12:00:00+05:30'),

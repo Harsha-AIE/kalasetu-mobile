@@ -25,7 +25,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, onPress }) => {
   const a11y = `${order.artwork.title}, ${order.code}, ${status}, ${formatINR(order.pricing.total)}, ${when}`;
 
   return (
-    <Card flat padding={12} onPress={onPress} accessibilityLabel={a11y}>
+    <Card tone="gold" flat padding={12} onPress={onPress} accessibilityLabel={a11y}>
       <ArtworkRow
         imageUrl={order.artwork.imageUrl}
         title={order.artwork.title}

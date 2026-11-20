@@ -266,6 +266,24 @@ export interface UploadedFile {
   height?: number | null;
 }
 
+/**
+ * On web the picker hands us `{ uri, name, type }`, not a real Blob. Appending
+ * that object to FormData stringifies it ("[object Object]"), so the API gets a
+ * text part for `file` and rejects it with "Expected UploadFile, received:
+ * <class 'str'>". Read the bytes back and send a real Blob/File part instead.
+ */
+const isBlob = (value: unknown): value is Blob => typeof Blob !== 'undefined' && value instanceof Blob;
+
+const toUploadPart = async (file: UploadFile): Promise<Blob> => {
+  if (isBlob(file)) return file;
+  const { uri, name, type } = file;
+  const blob = await (await fetch(uri)).blob();
+  if (typeof File !== 'undefined') {
+    return new File([blob], name || 'upload', { type: type || blob.type });
+  }
+  return blob;
+};
+
 /** POST /storage/upload (multipart: `file`, optional `kind`). Returns the stored file record. */
 export async function uploadFile(file: UploadFile, kind?: string): Promise<UploadedFile> {
   if (useMocks) {
@@ -277,7 +295,12 @@ export async function uploadFile(file: UploadFile, kind?: string): Promise<Uploa
   }
 
   const formData = new FormData();
-  formData.append('file', file as any);
+  if (Platform.OS === 'web') {
+    formData.append('file', await toUploadPart(file), 'name' in file ? file.name : 'upload');
+  } else {
+    // React Native's FormData understands the { uri, name, type } shape natively.
+    formData.append('file', file as any);
+  }
   if (kind) formData.append('kind', kind);
 
   const send = () =>

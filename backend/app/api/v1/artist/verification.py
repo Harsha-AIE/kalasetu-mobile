@@ -1,12 +1,19 @@
 """Artist verification (A2): five checks: ID proof, bank, art sample, address proof, video call.
 
-- Submitting a check sets it to "submitted" with documents/details and submittedAt, and moves the
-  overall status from not_started / info_requested / rejected to in_progress.
-- What each check needs:
+Flow:
+- Uploading a section (PUT /checks/{check}) saves it as "uploaded" with its documents/details.
+  The artist keeps a "Modify" option on every section until the admin desk starts reviewing.
+- When every section is uploaded, the artist confirms (POST /confirm): every uploaded check
+  becomes "submitted" and the profile moves to in_progress so the Verification Desk can review.
+- The admin desk locks the profile while it verifies (underReview=true): the artist cannot
+  edit until the review ends (verified / rejected / info requested).
+
+What each check needs:
     id_proof       documents (upload kind=document); details.idType, details.last4 optional.
                    A full ID number is never stored: only its last 4 digits.
-    bank           details.payoutMethodId (defaults to the default payout method). Add one first
-                   with POST /artist/me/payout-methods.
+    bank           a payout method first (POST /artist/me/payout-methods) plus one document
+                   (passbook page / cancelled cheque, kind=document). details.payoutMethodId
+                   defaults to the default payout method.
     art_sample     documents (photos of a hand-made piece, kind=document or artwork).
     address_proof  documents.
     video_call     the video-call request: details.preferredSlots, 1-3 future ISO datetimes;
@@ -15,22 +22,33 @@
 """
 
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.api.deps import get_current_artist
 from app.core.database import get_db
-from app.core.errors import bad_request, conflict
+from app.core.errors import AppError, bad_request, conflict
 from app.models.base import utcnow
-from app.schemas.user import Verification, VerificationCheckKey, VerificationCheckSubmission
+from app.schemas.user import VERIFICATION_CHECKS, VERIFICATION_LABELS, Verification, VerificationCheckKey, VerificationCheckSubmission
 from app.services import catalog as cat
 from app.services.users import empty_verification, payout_method_view, verification_view
 
 router = APIRouter()
 
 ID_TYPES = {"aadhaar", "pan", "voter_id", "passport", "driving_licence"}
-NEEDS_DOCUMENTS = {"id_proof", "art_sample", "address_proof"}
+# Every document-based section must have at least one uploaded photo before it can be confirmed.
+NEEDS_DOCUMENTS = {"id_proof", "bank", "art_sample", "address_proof"}
+
+
+def _require_unlocked(verification: dict) -> None:
+    if verification.get("underReview"):
+        raise AppError(
+            409,
+            "verification_locked",
+            "KalaSetu is reviewing your details. You can edit them again when the review finishes.",
+        )
 
 
 def _details_for(check: str, payload: VerificationCheckSubmission, artist: dict) -> dict:
@@ -82,13 +100,18 @@ def _details_for(check: str, payload: VerificationCheckSubmission, artist: dict)
     return {}
 
 
+async def _fresh(db: AsyncIOMotorDatabase, artist: dict) -> dict:
+    fresh = await db.users.find_one({"_id": artist["_id"]}, {"artistProfile.verification": 1})
+    return verification_view((fresh.get("artistProfile") or {}).get("verification"))
+
+
 @router.get("", response_model=Verification)
 async def get_verification(artist: dict = Depends(get_current_artist)):
     return verification_view((artist.get("artistProfile") or {}).get("verification"))
 
 
-@router.put("/checks/{check}", response_model=Verification)
-async def submit_check(
+@router.put("/checks/{check}", response_model=Verification, summary="Upload one section (stays editable until review)")
+async def upload_check(
     check: VerificationCheckKey,
     payload: VerificationCheckSubmission,
     artist: dict = Depends(get_current_artist),
@@ -97,25 +120,28 @@ async def submit_check(
     verification = (artist.get("artistProfile") or {}).get("verification") or empty_verification()
     if verification.get("status") == "verified":
         raise conflict("You are already verified.", code="already_verified")
+    _require_unlocked(verification)
     current = (verification.get("checks") or {}).get(check) or {}
     if current.get("status") == "verified":
         raise conflict("This check is already verified.", code="check_already_verified")
 
     now = utcnow()
+    # One photo per section: the artist replaces, never appends.
     documents = [
         {"url": cat.check_url(doc.url, "documents.url"), "name": (doc.name or "").strip()[:120] or None, "uploadedAt": doc.uploadedAt or now}
-        for doc in payload.documents[:5]
+        for doc in payload.documents[:1]
     ]
     if check in NEEDS_DOCUMENTS and not documents:
         raise bad_request("Upload at least one document or photo for this check.", code="documents_required")
 
-    updates = {
+    updates: dict[str, Any] = {
         f"artistProfile.verification.checks.{check}": {
-            "status": "submitted",
+            "status": "uploaded",
             "documents": documents,
             "details": _details_for(check, payload, artist),
-            "note": (payload.note or "").strip() or None,
-            "submittedAt": now,
+            "note": None,
+            "uploadedAt": now,
+            "submittedAt": None,
             "verifiedAt": None,
         },
         "updatedAt": now,
@@ -125,10 +151,56 @@ async def submit_check(
         base = empty_verification()
         base["checks"].pop(check)
         updates["artistProfile.verification.verifiedAt"] = None
+        updates["artistProfile.verification.underReview"] = False
         for key, value in base["checks"].items():
             updates[f"artistProfile.verification.checks.{key}"] = value
-    if verification.get("status") in (None, "not_started", "info_requested", "rejected"):
-        updates["artistProfile.verification.status"] = "in_progress"
     await db.users.update_one({"_id": artist["_id"]}, {"$set": updates})
-    fresh = await db.users.find_one({"_id": artist["_id"]}, {"artistProfile.verification": 1})
-    return verification_view((fresh.get("artistProfile") or {}).get("verification"))
+    return await _fresh(db, artist)
+
+
+@router.post("/confirm", response_model=Verification, summary="Send all uploaded sections for review")
+async def confirm_verification(
+    artist: dict = Depends(get_current_artist),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Requires every section to be uploaded, then marks them all submitted for the admin desk."""
+    verification = (artist.get("artistProfile") or {}).get("verification") or empty_verification()
+    if verification.get("status") == "verified":
+        raise conflict("You are already verified.", code="already_verified")
+    _require_unlocked(verification)
+
+    checks = verification.get("checks") or {}
+    problems: list[str] = []
+    for key in VERIFICATION_CHECKS:
+        c = checks.get(key) or {}
+        if c.get("status") not in ("uploaded", "submitted", "verified"):
+            problems.append(f"{VERIFICATION_LABELS[key]}: not uploaded yet")
+            continue
+        if key in NEEDS_DOCUMENTS and not (c.get("documents") or []):
+            problems.append(f"{VERIFICATION_LABELS[key]}: upload at least one photo")
+        if key == "bank" and not (c.get("details") or {}).get("payoutMethodId"):
+            problems.append("Bank account: add a bank account or UPI ID first")
+        if key == "video_call" and not (c.get("details") or {}).get("preferredSlots"):
+            problems.append("Video call: pick a day and a time")
+    if problems:
+        raise AppError(
+            400,
+            "verification_incomplete",
+            "Finish these sections before sending for review: " + "; ".join(problems) + ".",
+            [{"field": "verification", "message": p} for p in problems],
+        )
+
+    now = utcnow()
+    updates: dict[str, Any] = {
+        "artistProfile.verification.status": "in_progress",
+        "artistProfile.verification.infoRequest": None,
+        "artistProfile.verification.rejectReason": None,
+        "updatedAt": now,
+    }
+    for key in VERIFICATION_CHECKS:
+        c = checks.get(key) or {}
+        if c.get("status") != "verified":
+            updates[f"artistProfile.verification.checks.{key}.status"] = "submitted"
+            updates[f"artistProfile.verification.checks.{key}.submittedAt"] = now
+    await db.users.update_one({"_id": artist["_id"]}, {"$set": updates})
+    return await _fresh(db, artist)

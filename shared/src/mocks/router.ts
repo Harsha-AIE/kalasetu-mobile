@@ -19,11 +19,14 @@ import type {
   CheckoutInput,
   CheckoutSession,
   ConsumerOrder,
+  Me,
   Page,
   Payment,
+  PayoutMethod,
   Quote,
   Story,
   SupportTicket,
+  Verification,
 } from '../api/types';
 import { ORDER_STATUS_LABELS } from '../api/types';
 import * as F from './fixtures';
@@ -43,6 +46,10 @@ const state = {
   artistOrders: clone(F.ARTIST_ORDERS) as ArtistOrder[],
   payments: new Map<string, { payment: Payment; artworkIds: string[]; input: CheckoutInput }>(),
   addresses: [clone(F.MEERA_ADDRESS)],
+  /** Kept mutable so a payout method added in the app survives the next refresh. */
+  payoutMethods: clone(F.PAYOUT_METHODS) as PayoutMethod[],
+  /** Kept mutable so verification sections uploaded/confirmed survive refreshes. */
+  artistVerification: clone(F.RAJESH_VERIFICATION) as Verification,
   story: clone(F.RAJESH_STORY) as Story,
   consumerTickets: clone(F.CONSUMER_TICKETS) as SupportTicket[],
   artistTickets: clone(F.ARTIST_TICKETS) as SupportTicket[],
@@ -56,6 +63,10 @@ const notFound = (what: string) => new ApiError(404, 'not_found', `${what} not f
 const withSaved = (c: ArtworkCard): ArtworkCard => ({ ...c, saved: state.saved.includes(c.id) });
 const notVerified = () =>
   new ApiError(403, 'artist_not_verified', 'Finish all 5 verification checks before uploading artwork.');
+
+/** The mock /artist/me must reflect payout methods added during this session. */
+const withMockPayoutMethods = (me: Me): Me =>
+  me.artistProfile ? { ...me, artistProfile: { ...me.artistProfile, payoutMethods: clone(state.payoutMethods) } } : me;
 
 const authResponse = (role: 'consumer' | 'artist', phone: string): AuthResponse => {
   const user = role === 'consumer' ? clone(F.CONSUMER_ME) : F.artistMe(state.artistUnverified);
@@ -142,14 +153,22 @@ const on = (method: string, pattern: string, handler: Handler) => {
 /* ---------------- auth + me ---------------- */
 
 on('POST', '/(consumer|artist)/auth/otp/request', (m, body) => {
-  if (m[1] === 'artist') state.artistUnverified = /00005$/.test(String(body?.phone ?? '').replace(/\D/g, ''));
+  if (m[1] === 'artist') {
+    state.artistUnverified = /00005$/.test(String(body?.phone ?? '').replace(/\D/g, ''));
+    state.payoutMethods = state.artistUnverified ? [] : clone(F.PAYOUT_METHODS);
+    state.artistVerification = state.artistUnverified ? clone(F.LAKSHMI_VERIFICATION) : clone(F.RAJESH_VERIFICATION);
+  }
   return { sent: true, phone: `+91${String(body?.phone ?? '').replace(/\D/g, '').slice(-10)}`, mode: 'test', expiresInSeconds: 300, resendInSeconds: 30 };
 });
 on('POST', '/(consumer|artist)/auth/otp/verify', (m, body) => {
   if (String(body?.code) !== '123456') {
     throw new ApiError(400, 'otp_invalid', 'That code does not match. In test mode the code is 123456.');
   }
-  if (m[1] === 'artist') state.artistUnverified = /00005$/.test(String(body?.phone ?? '').replace(/\D/g, ''));
+  if (m[1] === 'artist') {
+    state.artistUnverified = /00005$/.test(String(body?.phone ?? '').replace(/\D/g, ''));
+    state.payoutMethods = state.artistUnverified ? [] : clone(F.PAYOUT_METHODS);
+    state.artistVerification = state.artistUnverified ? clone(F.LAKSHMI_VERIFICATION) : clone(F.RAJESH_VERIFICATION);
+  }
   return authResponse(m[1] as 'consumer' | 'artist', String(body?.phone ?? ''));
 });
 on('POST', '/(consumer|artist)/auth/(login|register)', (m, body) => authResponse(m[1] as 'consumer' | 'artist', String(body?.phone ?? '')));
@@ -161,10 +180,12 @@ on('POST', '/(consumer|artist)/auth/refresh', (m) => ({
 }));
 on('POST', '/(consumer|artist)/auth/logout', () => undefined);
 on('GET', '/consumer/me', () => ({ ...clone(F.CONSUMER_ME), addresses: clone(state.addresses) }));
-on('GET', '/artist/me', () => F.artistMe(state.artistUnverified));
+on('GET', '/artist/me', () => withMockPayoutMethods(F.artistMe(state.artistUnverified)));
 on('PATCH', '/(consumer|artist)/me', (m, body) => {
-  const me = m[1] === 'consumer' ? clone(F.CONSUMER_ME) : F.artistMe(state.artistUnverified);
-  return { ...me, ...body, artistProfile: me.artistProfile ? { ...me.artistProfile, ...(body?.artistProfile ?? {}) } : null };
+  const base = m[1] === 'consumer' ? clone(F.CONSUMER_ME) : withMockPayoutMethods(F.artistMe(state.artistUnverified));
+  const me = { ...base, ...body, artistProfile: base.artistProfile ? { ...base.artistProfile, ...(body?.artistProfile ?? {}) } : null };
+  if (me.artistProfile) me.artistProfile.payoutMethods = clone(state.payoutMethods);
+  return me;
 });
 on('GET', '/consumer/me/addresses', () => clone(state.addresses));
 on('POST', '/consumer/me/addresses', (_m, body) => {
@@ -183,10 +204,9 @@ on('POST', '/consumer/me/addresses/:id/default', (m) => {
   state.addresses = state.addresses.map((a) => ({ ...a, isDefault: a.id === m[1] }));
   return clone(state.addresses);
 });
-on('GET', '/artist/me/payout-methods', () => clone(F.PAYOUT_METHODS));
-on('POST', '/artist/me/payout-methods', (_m, body) => [
-  ...clone(F.PAYOUT_METHODS),
-  {
+on('GET', '/artist/me/payout-methods', () => clone(state.payoutMethods));
+on('POST', '/artist/me/payout-methods', (_m, body) => {
+  const method = {
     id: `pm-${Date.now()}`,
     type: body.type,
     label: body.upiId ?? `${body.bankName ?? 'Bank'} ····${String(body.accountNumber ?? '').slice(-4)}`,
@@ -197,8 +217,25 @@ on('POST', '/artist/me/payout-methods', (_m, body) => [
     accountHolder: body.accountHolder ?? null,
     verified: false,
     isDefault: false,
-  },
-]);
+  };
+  const makeDefault = !!body.isDefault || state.payoutMethods.length === 0;
+  if (makeDefault) state.payoutMethods = state.payoutMethods.map((m) => ({ ...m, isDefault: false }));
+  method.isDefault = makeDefault;
+  state.payoutMethods.push(method);
+  return clone(state.payoutMethods);
+});
+on('DELETE', '/artist/me/payout-methods/:id', (m) => {
+  state.payoutMethods = state.payoutMethods.filter((x) => x.id !== m[1]);
+  if (state.payoutMethods.length && !state.payoutMethods.some((x) => x.isDefault)) {
+    state.payoutMethods[0].isDefault = true;
+  }
+  return clone(state.payoutMethods);
+});
+on('POST', '/artist/me/payout-methods/:id/default', (m) => {
+  if (!state.payoutMethods.some((x) => x.id === m[1])) throw notFound('Payout method');
+  state.payoutMethods = state.payoutMethods.map((x) => ({ ...x, isDefault: x.id === m[1] }));
+  return clone(state.payoutMethods);
+});
 
 /* ---------------- settings + public ---------------- */
 
@@ -520,17 +557,76 @@ on('POST', '/(consumer|artist)/support/tickets/:id/messages', (m, body) => {
 /* ---------------- artist ---------------- */
 
 on('GET', '/artist/dashboard', () => clone(state.artistUnverified ? F.LAKSHMI_DASHBOARD : F.RAJESH_DASHBOARD));
-on('GET', '/artist/verification', () => clone(state.artistUnverified ? F.LAKSHMI_VERIFICATION : F.RAJESH_VERIFICATION));
+on('GET', '/artist/verification', () => clone(state.artistVerification));
 on('PUT', '/artist/verification/checks/:key', (m, body) => {
-  const v = clone(state.artistUnverified ? F.LAKSHMI_VERIFICATION : F.RAJESH_VERIFICATION);
+  const v = clone(state.artistVerification);
   const c = v.checks.find((x) => x.key === m[1]);
-  if (c && c.status !== 'verified') {
-    c.status = 'submitted';
-    c.submittedAt = now();
-    c.documents = body?.documents ?? [];
-    c.details = body?.details ?? {};
+  if (!c) throw notFound('Check');
+  if (v.status === 'verified') throw new ApiError(409, 'already_verified', 'You are already verified.');
+  if (v.underReview) throw new ApiError(409, 'verification_locked', 'KalaSetu is reviewing your details. You can edit them again when the review finishes.');
+  if (c.status === 'verified') throw new ApiError(409, 'check_already_verified', 'This check is already verified.');
+  const docs = ((body?.documents ?? []) as unknown[]).slice(0, 1);
+  if (['id_proof', 'bank', 'art_sample', 'address_proof'].includes(m[1]) && !docs.length) {
+    throw new ApiError(400, 'documents_required', 'Upload at least one document or photo for this check.');
   }
-  return v;
+  if (m[1] === 'bank' && !state.payoutMethods.length) {
+    throw new ApiError(400, 'payout_method_required', 'Add your bank account or UPI ID first.');
+  }
+  if (m[1] === 'video_call' && !(body?.details?.preferredSlots?.length)) {
+    throw new ApiError(400, 'invalid_slots', 'Pick 1 to 3 times that suit you for the video call.');
+  }
+  const details: Record<string, unknown> = { ...(body?.details ?? {}) };
+  if (m[1] === 'bank') {
+    const pm = state.payoutMethods.find((p) => p.isDefault) ?? state.payoutMethods[0];
+    details.payoutMethodId = pm.id;
+    details.label = pm.label;
+    details.type = pm.type;
+  }
+  c.status = 'uploaded';
+  c.documents = docs as Verification['checks'][number]['documents'];
+  c.details = details;
+  c.note = null;
+  c.uploadedAt = now();
+  c.submittedAt = null;
+  c.verifiedAt = null;
+  v.uploadedChecks = v.checks.filter((x) => x.status === 'uploaded').length;
+  state.artistVerification = v;
+  return clone(v);
+});
+on('POST', '/artist/verification/confirm', () => {
+  const v = clone(state.artistVerification);
+  if (v.status === 'verified') throw new ApiError(409, 'already_verified', 'You are already verified.');
+  if (v.underReview) throw new ApiError(409, 'verification_locked', 'KalaSetu is reviewing your details. You can edit them again when the review finishes.');
+  const problems: string[] = [];
+  for (const c of v.checks) {
+    if (!['uploaded', 'submitted', 'verified'].includes(c.status)) {
+      problems.push(`${c.label}: not uploaded yet`);
+      continue;
+    }
+    if (['id_proof', 'bank', 'art_sample', 'address_proof'].includes(c.key) && !c.documents.length) {
+      problems.push(`${c.label}: upload at least one photo`);
+    }
+    if (c.key === 'bank' && !c.details?.payoutMethodId) problems.push('Bank account: add a bank account or UPI ID first');
+    if (c.key === 'video_call' && !((c.details?.preferredSlots as unknown[] | undefined)?.length)) {
+      problems.push('Video call: pick a day and a time');
+    }
+  }
+  if (problems.length) {
+    throw new ApiError(400, 'verification_incomplete', `Finish these sections before sending for review: ${problems.join('; ')}.`);
+  }
+  for (const c of v.checks) {
+    if (c.status !== 'verified') {
+      c.status = 'submitted';
+      c.submittedAt = now();
+    }
+  }
+  v.status = 'in_progress';
+  v.infoRequest = null;
+  v.rejectReason = null;
+  v.uploadedChecks = 0;
+  v.submittedChecks = v.checks.filter((x) => x.status === 'submitted' || x.status === 'verified').length;
+  state.artistVerification = v;
+  return clone(v);
 });
 
 on('POST', '/artist/pricing/preview', (_m, body) =>
@@ -582,7 +678,7 @@ on('POST', '/artist/artworks/:id/submit', (m) => {
   if (!a) throw notFound('Artwork');
   const missing: string[] = [];
   if (!a.price) missing.push('price');
-  for (const role of ['front', 'detail', 'signature']) {
+  for (const role of ['front', 'detail', 'signature', 'making_of']) {
     if (!a.photos.some((p) => p.role === role)) missing.push(`${role} photo`);
   }
   if (missing.length) {

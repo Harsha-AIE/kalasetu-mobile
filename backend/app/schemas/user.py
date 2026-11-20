@@ -23,7 +23,7 @@ VERIFICATION_LABELS: dict[str, str] = {
     "address_proof": "Address proof",
     "video_call": "Video call",
 }
-CheckStatus = Literal["pending", "submitted", "verified", "rejected"]
+CheckStatus = Literal["pending", "uploaded", "submitted", "verified", "rejected"]
 VerificationStatus = Literal["not_started", "in_progress", "info_requested", "verified", "rejected"]
 
 
@@ -40,18 +40,23 @@ class VerificationCheck(APIModel):
     documents: list[DocumentRef] = []
     details: dict[str, Any] = {}  # e.g. {"idType": "aadhaar", "last4": "6120"} or {"preferredSlots": [...]}
     note: Optional[str] = None  # reviewer note shown to the artist
-    submittedAt: Optional[datetime] = None
+    uploadedAt: Optional[datetime] = None  # set when the artist uploads the section
+    submittedAt: Optional[datetime] = None  # set when the artist confirms everything
     verifiedAt: Optional[datetime] = None
 
 
 class Verification(APIModel):
     status: VerificationStatus = "not_started"
-    checksDone: int = 0
+    checksDone: int = 0  # admin-verified checks
     checksTotal: int = 5
+    uploadedChecks: int = 0  # sections the artist has uploaded
+    submittedChecks: int = 0  # sections confirmed for review
     checks: list[VerificationCheck] = []
     verifiedAt: Optional[datetime] = None
     infoRequest: Optional[str] = None
     rejectReason: Optional[str] = None
+    # True while the admin desk is reviewing: the artist cannot edit sections.
+    underReview: bool = False
 
 
 class PayoutMethod(APIModel):

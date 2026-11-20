@@ -99,6 +99,8 @@ export const ProfileScreen: React.FC = () => {
     const run = async (fn: () => Promise<PayoutMethod[]>) => {
       try {
         methodsRemote.setData(await fn());
+        // Keep the session profile in step: Verification reads payoutMethods from it.
+        refreshMe();
       } catch (err) {
         setNotice({ tone: 'bad', text: errorMessage(err) });
       }
@@ -253,6 +255,7 @@ export const ProfileScreen: React.FC = () => {
           methodsRemote.setData(list);
           setSheet(false);
           setNotice({ tone: 'good', text: t('profile.payoutSaved') });
+          refreshMe();
         }}
       />
     </Screen>

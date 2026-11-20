@@ -6,10 +6,11 @@ import { font } from '../theme/typography';
 import { ImageLike, toImageSource } from '../utils/images';
 import { Icon, IconName } from './icons/Icon';
 import { KText } from './KText';
+import { GoldFill } from './GoldFill';
 
 /* ---------------- Card ---------------- */
 
-export type CardTone = 'paper' | 'maroon' | 'alert' | 'amber' | 'trust' | 'sunken';
+export type CardTone = 'paper' | 'maroon' | 'alert' | 'amber' | 'trust' | 'sunken' | 'gold';
 
 const CARD_TONES: Record<CardTone, ViewStyle> = {
   paper: { backgroundColor: Colors.paper, borderColor: Colors.line },
@@ -18,6 +19,7 @@ const CARD_TONES: Record<CardTone, ViewStyle> = {
   amber: { backgroundColor: Colors.amberTint, borderColor: Colors.amberLine },
   trust: { backgroundColor: Colors.forestTint, borderColor: Colors.forest, borderWidth: 1.5 },
   sunken: { backgroundColor: Colors.creamDeep, borderColor: Colors.creamDeep },
+  gold: { backgroundColor: 'transparent', borderColor: Colors.goldPanelEdge },
 };
 
 export interface CardProps {
@@ -34,6 +36,14 @@ export interface CardProps {
 
 export const Card: React.FC<CardProps> = ({ children, tone = 'paper', flat, padding = 14, onPress, accessibilityLabel, style }) => {
   const s = [styles.card, CARD_TONES[tone], { padding }, !flat && tone === 'paper' ? Shadow.soft : null, style];
+  const body = tone === 'gold' ? (
+    <>
+      <GoldFill />
+      {children}
+    </>
+  ) : (
+    children
+  );
   if (onPress) {
     return (
       <Pressable
@@ -42,11 +52,11 @@ export const Card: React.FC<CardProps> = ({ children, tone = 'paper', flat, padd
         accessibilityLabel={accessibilityLabel}
         style={({ pressed }) => [...s, pressed && { opacity: 0.92 }]}
       >
-        {children}
+        {body}
       </Pressable>
     );
   }
-  return <View style={s}>{children}</View>;
+  return <View style={s}>{body}</View>;
 };
 
 /* ---------------- TrustStrip (forest-tint reassurance line) ---------------- */

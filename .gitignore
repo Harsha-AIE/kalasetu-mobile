@@ -37,6 +37,7 @@ build/Release
 # Dependency directories
 node_modules/
 jspm_packages/
+changes/
 
 # TypeScript v1.x command line compiler list of input files
 tsconfig.tsbuildinfo
@@ -149,3 +150,6 @@ Thumbs.db
 
 # Personal AI assistant notes (never commit)
 CLAUDE.md
+
+android.zip
+old package.zip

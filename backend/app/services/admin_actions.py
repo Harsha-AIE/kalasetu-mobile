@@ -117,6 +117,7 @@ async def approve_artist(db: AsyncIOMotorDatabase, artist: dict, actor: Actor) -
         "artistProfile.verification.verifiedAt": now,
         "artistProfile.verification.infoRequest": None,
         "artistProfile.verification.rejectReason": None,
+        "artistProfile.verification.underReview": False,
         "updatedAt": now,
     }
     methods = profile.get("payoutMethods") or []

@@ -12,7 +12,7 @@ export const OrderHeaderCard: React.FC<{ order: ConsumerOrder }> = ({ order }) =
   const delivered = !!order.deliveredAt;
   const date = delivered ? order.deliveredAt : order.expectedDeliveryAt;
   return (
-    <Card flat padding={12}>
+    <Card tone="gold" flat padding={12}>
       <ArtworkRow
         imageUrl={order.artwork.imageUrl}
         title={order.artwork.title}

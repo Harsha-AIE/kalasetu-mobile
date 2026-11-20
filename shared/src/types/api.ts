@@ -181,7 +181,7 @@ export type UserRole = 'consumer' | 'artist';
 export type UserStatus = 'active' | 'suspended';
 
 export type VerificationCheckKey = 'id_proof' | 'bank' | 'art_sample' | 'address_proof' | 'video_call';
-export type CheckStatus = 'pending' | 'submitted' | 'verified' | 'rejected';
+export type CheckStatus = 'pending' | 'uploaded' | 'submitted' | 'verified' | 'rejected';
 export type VerificationStatus = 'not_started' | 'in_progress' | 'info_requested' | 'verified' | 'rejected';
 
 export interface DocumentRef {
@@ -197,18 +197,23 @@ export interface VerificationCheck {
   documents: DocumentRef[];
   details: Record<string, unknown>;
   note?: string | null;
+  uploadedAt?: ISODate | null;
   submittedAt?: ISODate | null;
   verifiedAt?: ISODate | null;
 }
 
 export interface Verification {
   status: VerificationStatus;
-  checksDone: number;
+  checksDone: number; // admin-verified checks
   checksTotal: number;
+  uploadedChecks: number; // sections the artist has uploaded
+  submittedChecks: number; // sections confirmed for review
   checks: VerificationCheck[];
   verifiedAt?: ISODate | null;
   infoRequest?: string | null;
   rejectReason?: string | null;
+  /** True while the admin desk is reviewing: the artist cannot edit. */
+  underReview: boolean;
 }
 
 export interface VerificationCheckSubmission {

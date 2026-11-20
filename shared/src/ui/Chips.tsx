@@ -17,21 +17,24 @@ export interface ChipProps {
   removable?: boolean;
   /** Transparent text-style chip (e.g. "Sort: Newest"). */
   plain?: boolean;
+  /** Greyed out and non-interactive. */
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export const Chip: React.FC<ChipProps> = ({ label, selected, onPress, icon, iconRight, removable, plain, style }) => {
+export const Chip: React.FC<ChipProps> = ({ label, selected, onPress, icon, iconRight, removable, plain, disabled, style }) => {
   const fg = plain ? Colors.terracottaDeep : selected ? Colors.white : Colors.maroon;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       style={({ pressed }) => [
         chip.base,
         selected && chip.on,
         plain && chip.plain,
         removable && { paddingRight: 10 },
+        disabled && { opacity: 0.35 },
         pressed && { opacity: 0.85 },
         style,
       ]}

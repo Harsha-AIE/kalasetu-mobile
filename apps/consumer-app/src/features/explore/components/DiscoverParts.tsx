@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ArtistCard, ArtworkSort, DiscoverView } from '../../../../../../shared/src/api';
-import { Avatar, Chip, Icon, KText, Segmented, Stars } from '../../../../../../shared/src/ui';
+import { Avatar, Chip, GoldFill, Icon, KText, Segmented, Stars } from '../../../../../../shared/src/ui';
 import { Colors } from '../../../../../../shared/src/theme/colors';
 import { Radius } from '../../../../../../shared/src/theme/spacing';
 import { font } from '../../../../../../shared/src/theme/typography';
@@ -122,8 +122,9 @@ export const ArtistResultRow: React.FC<{ artist: ArtistCard; emphasis: 'new' | '
         t('discover.reviewsShort', { count: s.reviewCount }),
         t('discover.soldShort', { count: s.sold }),
       )}
-      style={({ pressed }) => [styles.artist, pressed && { backgroundColor: Colors.creamDeep }]}
+      style={({ pressed }) => [styles.artist, styles.artistGold, pressed && { opacity: 0.92 }]}
     >
+      <GoldFill />
       <Avatar source={artist.avatarUrl} name={artist.name} size={64} verified={artist.verified} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.nameRow}>
@@ -163,6 +164,7 @@ const styles = StyleSheet.create({
     padding: 12,
     minHeight: 88,
   },
+  artistGold: { backgroundColor: 'transparent', borderColor: Colors.goldPanelEdge, overflow: 'hidden' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { ...font('serif', 600), fontSize: 17, lineHeight: 22, color: Colors.maroon, flexShrink: 1 },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

@@ -34,6 +34,7 @@ def empty_verification() -> dict:
         "verifiedAt": None,
         "infoRequest": None,
         "rejectReason": None,
+        "underReview": False,
     }
 
 
@@ -89,14 +90,19 @@ def verification_view(raw: Optional[dict]) -> Verification:
         c = stored_checks.get(key) or {}
         checks.append(VerificationCheck(key=key, label=VERIFICATION_LABELS[key], **{k: v for k, v in c.items() if k not in ("key", "label")}))
     done = sum(1 for c in checks if c.status == "verified")
+    uploaded = sum(1 for c in checks if c.status == "uploaded")
+    submitted = sum(1 for c in checks if c.status in ("submitted", "verified"))
     return Verification(
         status=raw.get("status") or "not_started",
         checksDone=done,
         checksTotal=len(VERIFICATION_CHECKS),
+        uploadedChecks=uploaded,
+        submittedChecks=submitted,
         checks=checks,
         verifiedAt=raw.get("verifiedAt"),
         infoRequest=raw.get("infoRequest"),
         rejectReason=raw.get("rejectReason"),
+        underReview=bool(raw.get("underReview")),
     )
 
 

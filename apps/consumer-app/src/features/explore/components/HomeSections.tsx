@@ -10,13 +10,20 @@ import { t } from '../../../i18n';
 import { ArtistChip } from './ArtworkCards';
 import { firstName, formatINR, joinMeta } from './format';
 
-/** Horizontal row that bleeds to the screen edge (gutter stays on the first card). */
-export const HRow: React.FC<{ children: React.ReactNode; gap?: number }> = ({ children, gap = 12 }) => (
+/**
+ * Horizontal row that bleeds to the screen edge (gutter stays on the first card).
+ * Pass `bleed={false}` inside a padded section panel so the row stays in its box.
+ */
+export const HRow: React.FC<{ children: React.ReactNode; gap?: number; bleed?: boolean }> = ({
+  children,
+  gap = 12,
+  bleed = true,
+}) => (
   <ScrollView
     horizontal
     showsHorizontalScrollIndicator={false}
-    style={styles.hrow}
-    contentContainerStyle={{ gap, paddingHorizontal: 16 }}
+    style={bleed ? styles.hrow : undefined}
+    contentContainerStyle={{ gap, paddingHorizontal: bleed ? 16 : 0 }}
   >
     {children}
   </ScrollView>
@@ -65,8 +72,9 @@ export const StoryCard: React.FC<{ story: TodayStory; onRead: () => void; style?
 export const ArtFormCircles: React.FC<{
   forms: Category[];
   onPick: (form: Category | null) => void;
-}> = ({ forms, onPick }) => (
-  <HRow gap={10}>
+  bleed?: boolean;
+}> = ({ forms, onPick, bleed }) => (
+  <HRow gap={10} bleed={bleed}>
     <Circle label={t('home.exploreAll')} onPress={() => onPick(null)} accessibilityLabel={t('home.exploreAll')}>
       <Icon name="grid" size={24} color={Colors.maroon} />
     </Circle>
@@ -109,8 +117,12 @@ const Circle: React.FC<{ label: string; onPress: () => void; accessibilityLabel:
 
 /* ---------------- Newly verified artists ---------------- */
 
-export const ArtistRow: React.FC<{ artists: ArtistCard[]; onOpen: (a: ArtistCard) => void }> = ({ artists, onOpen }) => (
-  <HRow gap={6}>
+export const ArtistRow: React.FC<{ artists: ArtistCard[]; onOpen: (a: ArtistCard) => void; bleed?: boolean }> = ({
+  artists,
+  onOpen,
+  bleed,
+}) => (
+  <HRow gap={6} bleed={bleed}>
     {artists.map((a) => (
       <ArtistChip key={a.id} artist={a} onPress={() => onOpen(a)} />
     ))}

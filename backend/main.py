@@ -59,15 +59,31 @@ app.add_middleware(
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
-if not storage.uses_r2:
-    # Read-only on serverless hosts (Vercel): the bundled uploads/seed folder is served as is.
-    with suppress(OSError):
-        settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    if settings.upload_dir.is_dir():
-        app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
-    else:
-        logger.warning("Upload folder %s is missing; /uploads is not served.", settings.upload_dir)
+# if not storage.uses_r2:
+#     # Read-only on serverless hosts (Vercel): the bundled uploads/seed folder is served as is.
+#     with suppress(OSError):
+#         settings.upload_dir.mkdir(parents=True, exist_ok=True)
+#     if settings.upload_dir.is_dir():
+#         app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+#     else:
+#         logger.warning("Upload folder %s is missing; /uploads is not served.", settings.upload_dir)
+# Serve local seed images even when Cloudflare R2 is enabled.
+seed_dir = settings.upload_dir / "seed"
 
+with suppress(OSError):
+    seed_dir.mkdir(parents=True, exist_ok=True)
+
+if seed_dir.is_dir():
+    app.mount(
+        "/uploads/seed",
+        StaticFiles(directory=str(seed_dir)),
+        name="seed_images",
+    )
+else:
+    logger.warning(
+        "Seed images directory %s is missing.",
+        seed_dir
+    )
 
 @app.get("/health", tags=["System"])
 async def health():

@@ -104,7 +104,12 @@ async def request_info(artist_id: str, payload: VerificationInfoRequest, admin: 
     v = verification_view((artist.get("artistProfile") or {}).get("verification"))
     if v.status == "verified":
         raise bad_request("This artist is already verified.", code="already_verified")
-    changes: dict = {"artistProfile.verification.status": "info_requested", "artistProfile.verification.infoRequest": payload.message, "updatedAt": utcnow()}
+    changes: dict = {
+        "artistProfile.verification.status": "info_requested",
+        "artistProfile.verification.infoRequest": payload.message,
+        "artistProfile.verification.underReview": False,
+        "updatedAt": utcnow(),
+    }
     if payload.check:
         prefix = f"artistProfile.verification.checks.{payload.check}"
         changes[f"{prefix}.note"] = payload.message
@@ -126,13 +131,56 @@ async def request_info(artist_id: str, payload: VerificationInfoRequest, admin: 
     return await desk_view(db, await db.users.find_one({"_id": artist["_id"]}))
 
 
+@router.post("/verification/{artist_id}/lock", response_model=VerificationDesk, summary="Lock editing while the desk verifies")
+async def lock_verification(artist_id: str, admin: dict = Depends(require_permission(Perm.artists_verify)), db: AsyncIOMotorDatabase = Depends(get_db)):
+    artist = await _artist(db, artist_id)
+    await db.users.update_one(
+        {"_id": artist["_id"]},
+        {"$set": {"artistProfile.verification.underReview": True, "updatedAt": utcnow()}},
+    )
+    await audit(
+        db,
+        actor=admin,
+        action="artist.lock_review",
+        area="Artist approvals",
+        entity=("artist", artist["_id"]),
+        summary=f"{admin['name']} started verifying {artist.get('name')}; editing locked",
+        after={"underReview": True},
+    )
+    return await desk_view(db, await db.users.find_one({"_id": artist["_id"]}))
+
+
+@router.post("/verification/{artist_id}/unlock", response_model=VerificationDesk, summary="Allow editing again")
+async def unlock_verification(artist_id: str, admin: dict = Depends(require_permission(Perm.artists_verify)), db: AsyncIOMotorDatabase = Depends(get_db)):
+    artist = await _artist(db, artist_id)
+    await db.users.update_one(
+        {"_id": artist["_id"]},
+        {"$set": {"artistProfile.verification.underReview": False, "updatedAt": utcnow()}},
+    )
+    await audit(
+        db,
+        actor=admin,
+        action="artist.unlock_review",
+        area="Artist approvals",
+        entity=("artist", artist["_id"]),
+        summary=f"{admin['name']} finished the review round for {artist.get('name')}; editing allowed",
+        after={"underReview": False},
+    )
+    return await desk_view(db, await db.users.find_one({"_id": artist["_id"]}))
+
+
 @router.post("/verification/{artist_id}/reject", response_model=VerificationDesk)
 async def reject_artist(artist_id: str, payload: ReasonInput, admin: dict = Depends(require_permission(Perm.artists_verify)), db: AsyncIOMotorDatabase = Depends(get_db)):
     artist = await _artist(db, artist_id)
     v = verification_view((artist.get("artistProfile") or {}).get("verification"))
     await db.users.update_one(
         {"_id": artist["_id"]},
-        {"$set": {"artistProfile.verification.status": "rejected", "artistProfile.verification.rejectReason": payload.reason, "updatedAt": utcnow()}},
+        {"$set": {
+            "artistProfile.verification.status": "rejected",
+            "artistProfile.verification.rejectReason": payload.reason,
+            "artistProfile.verification.underReview": False,
+            "updatedAt": utcnow(),
+        }},
     )
     await audit(
         db,

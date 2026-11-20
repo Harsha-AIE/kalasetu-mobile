@@ -23,6 +23,12 @@ export const Palette = {
   amberTint: '#FFF0C7',
   amberInk: '#6E4300',
   amberLine: '#C99A2E',
+  // Golden section panel (home feed blocks): pale cream → warm gold gradient.
+  goldPanelTop: '#FBF2DC',
+  goldPanelMid: '#F6E3B8',
+  goldPanelBottom: '#EBCB86',
+  goldPanelEdge: '#C39A3F',
+  goldPanelHairline: 'rgba(122,84,20,0.22)',
   roseTint: '#F9DDD5',
   roseInk: '#8A2412',
   skyTint: '#E3ECF2',

@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { Platform } from 'react-native';
 import { t } from '../../../i18n';
 
 export type PhotoSource = 'camera' | 'library';
@@ -25,6 +26,77 @@ const CONVERTIBLE = ['image/heic', 'image/heif'];
 
 const extFor = (mime: string) => (mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg');
 
+/**
+ * Web: "Take photo" must open the device camera, not the file picker.
+ * expo-image-picker on web only opens an <input type=file> (which looks like
+ * "upload photo"), so we drive the camera directly with getUserMedia and
+ * snapshot the video into a JPEG.
+ */
+const fromWebCamera = (): Promise<PickedPhoto | null> =>
+  new Promise((resolve, reject) => {
+    const mediaDevices = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!mediaDevices?.getUserMedia) {
+      reject(new PhotoPickError(t('upload.cameraDenied')));
+      return;
+    }
+
+    const root = document.createElement('div');
+    root.style.cssText =
+      'position:fixed;inset:0;z-index:99999;background:#171310;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;';
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.style.cssText = 'width:100%;max-width:640px;border-radius:12px;background:#000;';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:12px;';
+    const capture = document.createElement('button');
+    capture.textContent = t('upload.takePhoto');
+    capture.style.cssText =
+      'padding:12px 24px;border-radius:999px;border:0;background:#E0603C;color:#fff;font:600 16px sans-serif;';
+    const cancel = document.createElement('button');
+    cancel.textContent = t('common.cancel');
+    cancel.style.cssText =
+      'padding:12px 24px;border-radius:999px;border:1.5px solid #8a3d2a;background:transparent;color:#E0B49C;font:600 16px sans-serif;';
+    bar.append(capture, cancel);
+    root.append(video, bar);
+    document.body.appendChild(root);
+
+    let stream: MediaStream | null = null;
+    const cleanup = () => {
+      stream?.getTracks().forEach((track) => track.stop());
+      root.remove();
+    };
+
+    cancel.onclick = () => {
+      cleanup();
+      resolve(null);
+    };
+    capture.onclick = () => {
+      const width = video.videoWidth || 1280;
+      const height = video.videoHeight || 720;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')?.drawImage(video, 0, 0, width, height);
+      const uri = canvas.toDataURL('image/jpeg', 0.9);
+      cleanup();
+      resolve({ uri, width, height, mimeType: 'image/jpeg', name: `camera-${Date.now()}.jpg` });
+    };
+
+    mediaDevices
+      .getUserMedia({ video: { facingMode: 'user' }, audio: false })
+      .then((s) => {
+        stream = s;
+        video.srcObject = s;
+        video.play().catch(() => undefined);
+      })
+      .catch(() => {
+        cleanup();
+        reject(new PhotoPickError(t('upload.cameraDenied')));
+      });
+  });
+
 export interface PickOptions {
   /** Minimum long side in px. 0 skips the check (documents). */
   minLongSide?: number;
@@ -42,6 +114,8 @@ export async function pickPhoto(source: PhotoSource, opts: PickOptions = {}): Pr
   const maxLongSide = opts.maxLongSide ?? MAX_LONG_SIDE;
 
   if (source === 'camera') {
+    // On web, go straight to the real device camera (see fromWebCamera).
+    if (Platform.OS === 'web') return fromWebCamera();
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw new PhotoPickError(t('upload.cameraDenied'));
   } else {

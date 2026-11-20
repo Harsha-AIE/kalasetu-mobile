@@ -6,7 +6,8 @@ export const PHOTO_ROLES: { role: PhotoRole; label: () => string; required: bool
   { role: 'front', label: () => t('upload.roleFront'), required: true },
   { role: 'detail', label: () => t('upload.roleDetail'), required: true },
   { role: 'signature', label: () => t('upload.roleSignature'), required: true },
-  { role: 'making_of', label: () => t('upload.roleMakingOf'), required: false },
+  // The backend requires all four roles before an artwork can be sent for review.
+  { role: 'making_of', label: () => t('upload.roleMakingOf'), required: true },
 ];
 
 export const DEFAULT_SHIPPING: ShippingMode = 'included';

@@ -246,8 +246,9 @@ Same routes under `/consumer/support` and `/artist/support`.
 ### 3.12 `artist/verification.py` (BE-CATALOG, Done)
 | Method | Path | Auth | Request | Response | Screens | Notes |
 |---|---|---|---|---|---|---|
-| GET | `/artist/verification` | artist | | `Verification` | A2, A3 | |
-| PUT | `/artist/verification/checks/{check}` | artist | `VerificationCheckSubmission` | `Verification` | A2 | check ∈ id_proof, bank, art_sample, address_proof, video_call → `submitted`. id_proof / art_sample / address_proof need `documents` (400 `documents_required`); id_proof stores only `details.last4` (+ `idType`). bank uses `details.payoutMethodId` or the default payout method (400 `payout_method_required`). **Video-call request:** `details.preferredSlots` = 1–3 future ISO datetimes (400 `invalid_slots`). 409 `already_verified` / `check_already_verified` |
+| GET | `/artist/verification` | artist | | `Verification` | A2, A3 | Check status: pending → uploaded → submitted → verified / rejected |
+| PUT | `/artist/verification/checks/{check}` | artist | `VerificationCheckSubmission` | `Verification` | A2 | Uploads one section and sets it `uploaded` (still editable). check ∈ id_proof, bank, art_sample, address_proof, video_call. id_proof / bank / art_sample / address_proof each need one photo (`documents` capped to 1; 400 `documents_required` when empty); id_proof stores only `details.last4` (+ `idType`). bank uses `details.payoutMethodId` or the default payout method (400 `payout_method_required`). **Video-call request:** `details.preferredSlots` = 1–3 future ISO datetimes (400 `invalid_slots`). 409 `already_verified` / `check_already_verified` / `verification_locked` (admin desk is reviewing) |
+| POST | `/artist/verification/confirm` | artist | | `Verification` | A2 | Requires every section `uploaded`/`submitted`/`verified` with its required details; sets all non-verified checks `submitted`, status `in_progress`, clears infoRequest / rejectReason. 400 `verification_incomplete` (missing sections), 409 `verification_locked` / `already_verified` |
 
 ### 3.13 `artist/story.py` (BE-CATALOG, Done)
 | Method | Path | Auth | Request | Response | Screens | Notes |
@@ -342,9 +343,11 @@ Same routes under `/consumer/support` and `/artist/support`.
 | GET | `/admin/verification/queue` | admin:artists.verify | | `VerificationQueueItem[]` | D3 queue, D1 | Oldest first |
 | GET | `/admin/verification/{artistId}` | admin:artists.verify | | `VerificationDesk` | D3 | |
 | PUT | `/admin/verification/{artistId}/checks/{check}` | admin:artists.verify | `VerificationCheckDecision` | `VerificationDesk` | D3 checklist | Audited |
-| POST | `/admin/verification/{artistId}/approve` | admin:artists.verify | | `VerificationDesk` | D3 "Approve and issue Passport" | Needs 5/5. Audited |
-| POST | `/admin/verification/{artistId}/request-info` | admin:artists.verify | `VerificationInfoRequest` | `VerificationDesk` | D3 | Audited |
-| POST | `/admin/verification/{artistId}/reject` | admin:artists.verify | `ReasonInput` | `VerificationDesk` | D3 | Audited |
+| POST | `/admin/verification/{artistId}/lock` | admin:artists.verify | | `VerificationDesk` | D3 "Start verifying" | Sets `verification.underReview`; the artist cannot edit until unlocked / a final decision. Audited |
+| POST | `/admin/verification/{artistId}/unlock` | admin:artists.verify | | `VerificationDesk` | D3 | Clears `underReview`; editing allowed again. Audited |
+| POST | `/admin/verification/{artistId}/approve` | admin:artists.verify | | `VerificationDesk` | D3 "Approve and issue Passport" | Needs 5/5. Clears `underReview`. Audited |
+| POST | `/admin/verification/{artistId}/request-info` | admin:artists.verify | `VerificationInfoRequest` | `VerificationDesk` | D3 | Clears `underReview`. Audited |
+| POST | `/admin/verification/{artistId}/reject` | admin:artists.verify | `ReasonInput` | `VerificationDesk` | D3 | Clears `underReview`. Audited |
 | GET | `/admin/artists` | admin:artists.view | `verification`, `status`, `q`, `page`, `pageSize` | `Page<AdminArtistRow>` | D3, D4 | |
 | GET | `/admin/artists/{id}` | admin:artists.view | | `VerificationDesk` | D3 | |
 | PATCH | `/admin/artists/{id}` | admin:artists.view (+ artworks.feature for featured/sponsored, artists.manage for status) | `AdminArtistUpdate` | `AdminArtistRow` | D4, D10 | Sponsored artists. Audited |

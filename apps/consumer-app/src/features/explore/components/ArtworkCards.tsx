@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import type { ArtistCard, ArtworkCard } from '../../../../../../shared/src/api';
-import { Avatar, Badge, Icon, KText } from '../../../../../../shared/src/ui';
+import { Avatar, Badge, GoldFill, Icon, KText } from '../../../../../../shared/src/ui';
 import { Colors } from '../../../../../../shared/src/theme/colors';
 import { Radius } from '../../../../../../shared/src/theme/spacing';
 import { font } from '../../../../../../shared/src/theme/typography';
@@ -23,6 +23,8 @@ interface ArtworkRowProps {
   children?: React.ReactNode;
   /** Card without its own border (inside the cart card). */
   bare?: boolean;
+  /** Golden gradient card (Discover results) instead of the paper card. */
+  gold?: boolean;
   imageWidth?: number;
   imageHeight?: number;
   style?: StyleProp<ViewStyle>;
@@ -35,6 +37,7 @@ export const ArtworkRow: React.FC<ArtworkRowProps> = ({
   meta = 'size',
   children,
   bare,
+  gold,
   imageWidth = 100,
   imageHeight = 122,
   style,
@@ -50,7 +53,8 @@ export const ArtworkRow: React.FC<ArtworkRowProps> = ({
         : '';
 
   return (
-    <View style={[styles.wk, bare && styles.bare, style]}>
+    <View style={[styles.wk, gold && styles.wkGold, bare && styles.bare, style]}>
+      {gold && !bare ? <GoldFill /> : null}
       <Pressable
         onPress={onPress}
         accessibilityRole="imagebutton"
@@ -147,6 +151,7 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   bare: { borderWidth: 0, padding: 0, backgroundColor: 'transparent' },
+  wkGold: { backgroundColor: 'transparent', borderColor: Colors.goldPanelEdge, overflow: 'hidden' },
   im: { borderRadius: 14, overflow: 'hidden', backgroundColor: Colors.creamDeep },
   body: { flex: 1, gap: 4, minWidth: 0 },
   title: { ...font('serif', 600), fontSize: 17, lineHeight: 21, color: Colors.maroon },

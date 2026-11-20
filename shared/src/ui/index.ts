@@ -5,6 +5,8 @@ export * from './Button';
 export * from './Chips';
 export * from './Navigation';
 export * from './Surfaces';
+export * from './SectionPanel';
+export * from './GoldFill';
 export * from './Form';
 export * from './Timeline';
 export * from './Media';

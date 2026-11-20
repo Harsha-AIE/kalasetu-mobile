@@ -176,6 +176,8 @@ export const artistApi = {
   verification: () => api.get<Verification>('/artist/verification'),
   submitCheck: (key: VerificationCheckKey, input: VerificationCheckSubmission) =>
     api.put<Verification>(`/artist/verification/checks/${key}`, input),
+  /** After every section is uploaded: send all of them for admin review. */
+  confirmVerification: () => api.post<Verification>('/artist/verification/confirm'),
 
   // Artworks (A4-A6)
   artworks: () => api.get<ArtistArtworkList>('/artist/artworks'),

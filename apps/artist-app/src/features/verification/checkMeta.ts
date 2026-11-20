@@ -53,6 +53,7 @@ export const CHECK_ORDER: VerificationCheckKey[] = ['id_proof', 'bank', 'art_sam
 
 export const STATUS_BADGE: Record<CheckStatus, { label: () => string; tone: StatusTone; icon?: IconName }> = {
   pending: { label: () => t('verification.statusPending'), tone: 'placed' },
+  uploaded: { label: () => t('verification.statusUploaded'), tone: 'transit', icon: 'check' },
   submitted: { label: () => t('verification.statusSubmitted'), tone: 'transit', icon: 'clock' },
   verified: { label: () => t('verification.statusVerified'), tone: 'verified', icon: 'check' },
   rejected: { label: () => t('verification.statusRejected'), tone: 'rejected', icon: 'alert' },

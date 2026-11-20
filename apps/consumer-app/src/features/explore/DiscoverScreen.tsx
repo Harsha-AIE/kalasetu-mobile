@@ -267,7 +267,7 @@ export const DiscoverScreen: React.FC = () => {
         <View style={styles.list}>
           {results.kind === 'artworks'
             ? results.items.map((a) => (
-                <ArtworkRow key={a.id} item={a} originalBadge onPress={() => navigate('Details', { artworkId: a.id })} />
+                <ArtworkRow key={a.id} item={a} gold originalBadge onPress={() => navigate('Details', { artworkId: a.id })} />
               ))
             : results.items.map((a) => (
                 <ArtistResultRow
