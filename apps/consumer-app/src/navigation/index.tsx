@@ -21,6 +21,7 @@ export type ConsumerScreen =
   | 'ReportDamage'  // C11 Report damage         params: { orderId: string }
   | 'RateReview'    // C12 Rate and review       params: { orderId: string }
   | 'Account'       // C13 Account
+  | 'EditProfile'   // C13a Edit profile (name, email, photo)
   | 'KalaShelf';    // C-SIG1 My Kala Shelf
 
 export type ConsumerTab = 'Home' | 'Discover' | 'Saved' | 'OrdersList' | 'Account';

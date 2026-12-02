@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { consumerApi, type ConsumerOrder, type ShelfStory, type ShelfView } from '../../../../../shared/src/api';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { Radius } from '../../../../../shared/src/theme/spacing';
@@ -26,6 +27,7 @@ const plural = (n: number, one: Parameters<typeof t>[0], many: Parameters<typeof
  */
 export const KalaShelfScreen: React.FC = () => {
   const { params, goBack, canGoBack, switchTab, navigate } = useAppNavigation();
+  const insets = useSafeAreaInsets();
   const [shelf, setShelf] = useState<ShelfView | null>(null);
   const [orders, setOrders] = useState<ConsumerOrder[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +126,7 @@ export const KalaShelfScreen: React.FC = () => {
       {header}
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: 32 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.terracotta} />}
       >

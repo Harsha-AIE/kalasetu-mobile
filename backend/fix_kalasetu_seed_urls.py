@@ -1,12 +1,14 @@
-
 """
-KalaSetu - Fix seeded image URLs for Expo Android.
+KalaSetu - Fix seeded image URLs to be host-relative.
 
-Updates local seed-image URLs across MongoDB collections.
+Rewrites locally hosted seed-image URLs (http://<host>:8000/uploads/seed/...)
+across MongoDB collections to the host-relative form /uploads/seed/... so the
+same data works on any backend host/IP (clients resolve them against the API
+origin they already use).
 
 Usage:
-    python fix_kalasetu_seed_urls.py --base-url http://10.241.250.207:8000
-    python fix_kalasetu_seed_urls.py --base-url http://10.241.250.207:8000 --apply
+    python fix_kalasetu_seed_urls.py
+    python fix_kalasetu_seed_urls.py --apply
 
 Without --apply, only previews changes.
 Does not reset, reseed, or delete database records.
@@ -15,7 +17,6 @@ Does not reset, reseed, or delete database records.
 import argparse
 import asyncio
 import re
-from urllib.parse import urlparse
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
@@ -77,12 +78,6 @@ async def main():
     )
 
     parser.add_argument(
-        "--base-url",
-        required=True,
-        help="Backend URL reachable from the phone.",
-    )
-
-    parser.add_argument(
         "--apply",
         action="store_true",
         help="Apply changes. Default is preview only.",
@@ -90,22 +85,7 @@ async def main():
 
     args = parser.parse_args()
 
-    base_url = args.base_url.rstrip("/")
-    parsed = urlparse(base_url)
-
-    if (
-        parsed.scheme not in ("http", "https")
-        or not parsed.hostname
-        or parsed.path not in ("", "/")
-        or parsed.query
-        or parsed.fragment
-    ):
-        parser.error(
-            "Use a backend origin such as "
-            "http://10.241.250.207:8000"
-        )
-
-    new_prefix = f"{base_url}/uploads/seed/"
+    new_prefix = "/uploads/seed/"
 
     print("=" * 55)
     print("KalaSetu Seed Image URL Fix")

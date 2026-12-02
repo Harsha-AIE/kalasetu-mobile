@@ -25,7 +25,7 @@ async def main() -> int:
     parser.add_argument("--reset", action="store_true", help="Delete every KalaSetu collection first (required when data exists).")
     parser.add_argument("--db", default=settings.MONGODB_DB_NAME, help=f"Database name (default {settings.MONGODB_DB_NAME}).")
     parser.add_argument("--mongo", default=settings.MONGODB_URL, help="MongoDB URL.")
-    parser.add_argument("--base-url", default=None, help="Public URL of the API, used in image links (default PUBLIC_BASE_URL or http://localhost:8000).")
+    parser.add_argument("--base-url", default=None, help="Deprecated: seed images are now stored as relative /uploads/seed/... paths, resolved by each client against its own API URL.")
     parser.add_argument("--assets", type=Path, default=None, help="Folder with the design PNGs (default design-concepts/assets).")
     parser.add_argument("--fixed-dates", action="store_true", help="Use DATA.md dates as written instead of moving 'today' to now.")
     parser.add_argument("--strict-sold", action="store_true", help="Mark artworks that have orders as sold (the design keeps them live).")

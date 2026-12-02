@@ -36,4 +36,5 @@ class ArtistPassport(ArtistCard):
     bio: Optional[str] = None
     quote: Optional[str] = None
     coverUrl: Optional[str] = None
+    awards: list[str] = []
     verifiedAt: Optional[datetime] = None

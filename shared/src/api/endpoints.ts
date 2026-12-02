@@ -176,6 +176,9 @@ export const artistApi = {
   verification: () => api.get<Verification>('/artist/verification'),
   submitCheck: (key: VerificationCheckKey, input: VerificationCheckSubmission) =>
     api.put<Verification>(`/artist/verification/checks/${key}`, input),
+  /** Remove the single photo from a document section and set it back to pending. */
+  removeCheckDocument: (key: VerificationCheckKey) =>
+    api.delete<Verification>(`/artist/verification/checks/${key}/document`),
   /** After every section is uploaded: send all of them for admin review. */
   confirmVerification: () => api.post<Verification>('/artist/verification/confirm'),
 

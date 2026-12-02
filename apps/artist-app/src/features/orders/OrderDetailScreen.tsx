@@ -57,12 +57,15 @@ export const OrderDetailScreen: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
 
-  const editable = order?.status === 'pickup_scheduled';
+  // The backend lets the artist pack from the moment the order is placed, but
+  // "ready for pickup" can only be marked once KalaSetu has scheduled the pickup.
+  const editable = order?.status === 'placed' || order?.status === 'pickup_scheduled';
+  const readyStage = order?.status === 'pickup_scheduled';
   const photos = order?.packing.photoUrls ?? [];
   const photosDone = photos.filter(Boolean).length >= 3;
   const doneCount = order ? TICKS.filter((x) => order.packing[x.key]).length + (photosDone ? 1 : 0) : 0;
   const allDone = doneCount === 4;
-  const canReady = !!order && editable && allDone && order.canMarkReady !== false;
+  const canReady = !!order && readyStage && allDone && order.canMarkReady !== false;
 
   /** Optimistic checklist update; the server's answer wins. */
   const savePacking = async (patch: PackingUpdate, optimistic: Partial<ArtistOrder['packing']>) => {
@@ -136,7 +139,7 @@ export const OrderDetailScreen: React.FC = () => {
     : '';
 
   const footer =
-    order && editable ? (
+    order && readyStage ? (
       <StickyCTA style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         {message ? <Notice tone={message.tone} text={message.text} /> : null}
         <Button
@@ -166,7 +169,7 @@ export const OrderDetailScreen: React.FC = () => {
 
             <ArtworkCard order={order} />
 
-            {!editable && message ? <Notice tone={message.tone} text={message.text} /> : null}
+            {!readyStage && message ? <Notice tone={message.tone} text={message.text} /> : null}
 
             {pickup ? (
               <View style={{ gap: 10 }}>

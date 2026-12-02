@@ -117,8 +117,9 @@ class StorageBackend:
         path = settings.upload_dir / key
         await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
         await asyncio.to_thread(path.write_bytes, data)
-        root = settings.PUBLIC_BASE_URL or base_url
-        return f"{root.rstrip('/')}/uploads/{key}"
+        # Relative to the API origin: the client resolves it against the base URL
+        # it already uses, so uploads work on any host/IP (not a baked-in one).
+        return f"/uploads/{key}"
 
 
 storage = StorageBackend()

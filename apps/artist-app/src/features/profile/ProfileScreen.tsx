@@ -1,7 +1,8 @@
 /**
- * A13 Profile and payout details. Public bio, art form, languages and years
- * of practice (view and edit), masked bank / UPI details, the app language
- * (English only for now), the Kala Katha builder, and log out.
+ * A13 Profile and payout details. Public bio, art form, languages, practising
+ * years, awards, GSTIN (view), masked bank / UPI details, the app language
+ * (English only for now), the Kala Katha builder, the public portfolio, and
+ * log out. Editing lives in EditProfileScreen (A2).
  */
 import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -15,7 +16,6 @@ import {
   Card,
   Icon,
   IconButton,
-  Input,
   KText,
   MoneyChip,
   RowLink,
@@ -34,7 +34,6 @@ const place = (p?: { village?: string | null; district?: string | null; state?: 
 export const ProfileScreen: React.FC = () => {
   const { navigate, reset, canGoBack, goBack } = useAppNavigation();
   const me = useArtistAuthStore((s) => s.me);
-  const updateMe = useArtistAuthStore((s) => s.updateMe);
   const refreshMe = useArtistAuthStore((s) => s.refreshMe);
   const logout = useArtistAuthStore((s) => s.logout);
   const profile = me?.artistProfile;
@@ -43,54 +42,12 @@ export const ProfileScreen: React.FC = () => {
   const methodsRemote = useRemote(() => artistApi.payoutMethods(), []);
   const story = useRemote(() => artistApi.story(), []);
 
-  const [editing, setEditing] = useState(false);
-  const [bio, setBio] = useState('');
-  const [style, setStyle] = useState('');
-  const [languages, setLanguages] = useState('');
-  const [since, setSince] = useState('');
-  const [yearError, setYearError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
   const [sheet, setSheet] = useState(false);
 
   useEffect(() => {
     refreshMe();
   }, [refreshMe]);
-
-  const startEdit = () => {
-    setBio(profile?.bio ?? '');
-    setStyle(profile?.artFormStyle ?? '');
-    setLanguages((profile?.languages ?? []).join(', '));
-    setSince(profile?.practisingSince ? String(profile.practisingSince) : '');
-    setYearError(null);
-    setNotice(null);
-    setEditing(true);
-  };
-
-  const save = async () => {
-    const year = since.trim() ? Number(since) : null;
-    if (year !== null && (!Number.isInteger(year) || year < 1940 || year > new Date().getFullYear())) {
-      setYearError(t('profile.errYear'));
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateMe({
-        artistProfile: {
-          bio: bio.trim(),
-          artFormStyle: style.trim() || undefined,
-          languages: languages.split(',').map((s) => s.trim()).filter(Boolean),
-          practisingSince: year ?? undefined,
-        },
-      });
-      setEditing(false);
-      setNotice({ tone: 'good', text: t('profile.saved') });
-    } catch (err) {
-      setNotice({ tone: 'bad', text: errorMessage(err) });
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const methods: PayoutMethod[] = methodsRemote.data ?? profile?.payoutMethods ?? [];
 
@@ -127,7 +84,9 @@ export const ProfileScreen: React.FC = () => {
   };
 
   const sinceYear = profile?.practisingSince;
+  const years = sinceYear ? new Date().getFullYear() - sinceYear : null;
   const artForm = [profile?.artForm, profile?.artFormStyle].filter(Boolean).join(', ');
+  const awards = profile?.awards ?? [];
 
   return (
     <Screen
@@ -137,13 +96,7 @@ export const ProfileScreen: React.FC = () => {
           title={t('profile.title')}
           onBack={canGoBack ? goBack : undefined}
           backLabel={t('common.back')}
-          right={
-            editing ? (
-              <IconButton icon="x" label={t('common.cancel')} size={48} onPress={() => setEditing(false)} />
-            ) : (
-              <IconButton icon="edit" label={t('profile.edit')} size={48} onPress={startEdit} />
-            )
-          }
+          right={<IconButton icon="edit" label={t('profile.edit')} size={48} onPress={() => navigate('EditProfile')} />}
         />
       }
       contentStyle={{ gap: 14 }}
@@ -167,35 +120,20 @@ export const ProfileScreen: React.FC = () => {
 
       {notice ? <Notice tone={notice.tone} text={notice.text} /> : null}
 
-      {editing ? (
-        <View>
-          <Input label={t('profile.bio')} value={bio} onChangeText={setBio} multiline maxLength={400} placeholder={t('profile.bioPlaceholder')} />
-          <Input label={t('profile.artFormStyle')} value={style} onChangeText={setStyle} maxLength={60} />
-          <Input label={t('profile.languages')} value={languages} onChangeText={setLanguages} hint={t('profile.languagesHint')} />
-          <Input
-            label={t('profile.practisingSince')}
-            value={since}
-            onChangeText={(v) => {
-              setSince(v.replace(/\D/g, '').slice(0, 4));
-              setYearError(null);
-            }}
-            keyboardType="number-pad"
-            maxLength={4}
-            error={yearError}
-          />
-          <Button title={t('profile.saveProfile')} size="lg" block loading={saving} onPress={save} />
-        </View>
-      ) : (
-        <View>
-          <KText variant="label">{t('profile.bio')}</KText>
-          <KText variant="bodyLg" style={{ marginTop: 4, marginBottom: 6 }}>
-            {profile?.bio || t('profile.notSet')}
-          </KText>
-          <InfoRow label={t('profile.artForm')} value={artForm || t('profile.notSet')} />
-          <InfoRow label={t('profile.languages')} value={profile?.languages?.length ? profile.languages.join(', ') : t('profile.notSet')} />
-          <InfoRow label={t('profile.practising')} value={sinceYear ? t('profile.since', { year: sinceYear }) : t('profile.notSet')} />
-        </View>
-      )}
+      <View>
+        <KText variant="label">{t('profile.bio')}</KText>
+        <KText variant="bodyLg" style={{ marginTop: 4, marginBottom: 6 }}>
+          {profile?.bio || t('profile.notSet')}
+        </KText>
+        <InfoRow label={t('profile.artForm')} value={artForm || t('profile.notSet')} />
+        <InfoRow label={t('profile.languages')} value={profile?.languages?.length ? profile.languages.join(', ') : t('profile.notSet')} />
+        <InfoRow
+          label={t('profile.practising')}
+          value={sinceYear ? t('profile.sinceYears', { year: sinceYear, years: years ?? '' }) : t('profile.notSet')}
+        />
+        <InfoRow label={t('profile.awards')} value={awards.length ? awards.join(', ') : t('profile.notSet')} />
+        <InfoRow label={t('profile.gstin')} value={profile?.gstin || t('profile.notSet')} />
+      </View>
 
       <KText variant="h2" accessibilityRole="header" style={{ marginTop: 6 }}>
         {t('profile.payoutDetails')}
@@ -234,6 +172,12 @@ export const ProfileScreen: React.FC = () => {
       </View>
 
       <Card flat padding={0}>
+        <RowLink
+          icon="share"
+          title={t('profile.viewPortfolio')}
+          subtitle={profile?.slug ? `kalasetuco.com/artists/${profile.slug}` : undefined}
+          onPress={() => navigate('Portfolio')}
+        />
         <RowLink
           icon="book"
           title={t('profile.editStory')}

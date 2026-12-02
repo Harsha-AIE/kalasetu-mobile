@@ -195,6 +195,7 @@ export const ARTISTS: ArtistPassport[] = [
     bio: 'I paint what my mother taught me, so it is never forgotten.',
     quote: 'The tree is my family. Each leaf is somebody I remember.',
     coverUrl: 'mock:tree-of-life',
+    awards: ['National Handicraft Award 2018', 'Bihar State Award 2014'],
     verifiedAt: '2026-08-09T12:00:00+05:30',
   },
   {
@@ -219,6 +220,7 @@ export const ARTISTS: ArtistPassport[] = [
     bio: 'Sunita paints harvest dances in rice-paste white on geru-red cloth.',
     quote: null,
     coverUrl: 'mock:harvest-dance',
+    awards: ['Tribal Art Innovation Award'],
     verifiedAt: '2026-10-02T12:00:00+05:30',
   },
   {
@@ -243,6 +245,7 @@ export const ARTISTS: ArtistPassport[] = [
     bio: 'Priya works in 22-carat gold foil, gesso and stones on teak board.',
     quote: null,
     coverUrl: 'mock:gopala-in-gold',
+    awards: ['South Indian Art Excellence 2021'],
     verifiedAt: '2026-09-28T12:00:00+05:30',
   },
   {
@@ -267,6 +270,7 @@ export const ARTISTS: ArtistPassport[] = [
     bio: 'Amit paints and sings Bengal Patachitra scrolls, as his family has for generations.',
     quote: null,
     coverUrl: 'mock:raas-leela',
+    awards: ['Master Craftsman 2010'],
     verifiedAt: '2026-09-20T12:00:00+05:30',
   },
 ];
@@ -723,6 +727,8 @@ export const artistMe = (unverified = false): Me => ({
     bio: unverified ? null : RAJESH.bio,
     quote: unverified ? null : RAJESH.quote,
     coverUrl: null,
+    awards: unverified ? [] : ['National Handicraft Award 2018'],
+    gstin: null,
     verification: unverified ? LAKSHMI_VERIFICATION : RAJESH_VERIFICATION,
     payoutMethods: unverified ? [] : PAYOUT_METHODS,
     stats: unverified ? LAKSHMI_DEVI.stats : RAJESH.stats,

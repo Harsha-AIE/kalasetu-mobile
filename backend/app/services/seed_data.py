@@ -132,8 +132,10 @@ def prepare_images(base_url: str, assets_dir: Optional[Path]) -> dict[str, str]:
         d.rectangle((40, 40, 1160, 760), outline="#5A1E12", width=6)
         d.text((80, 90), "KalaSetu sample document (demo data)", fill="#5A1E12")
         img.save(doc)
-    base = base_url.rstrip("/")
-    return {p.name: f"{base}/uploads/seed/{p.name}" for p in out_dir.glob("*.png")}
+    # Media URLs are stored relative to the API origin so the same seeded data
+    # works on any host/IP. Clients resolve these against the API base URL they
+    # already use (NEXT_PUBLIC_API_URL on web, EXPO_PUBLIC_API_URL on mobile).
+    return {p.name: f"/uploads/seed/{p.name}" for p in out_dir.glob("*.png")}
 
 
 def photos(img: dict[str, str], product: str, crop: Optional[str] = None) -> list[dict]:

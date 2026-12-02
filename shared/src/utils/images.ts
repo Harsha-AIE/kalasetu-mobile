@@ -1,5 +1,10 @@
 import { ImageSourcePropType } from 'react-native';
 
+import { API_BASE_URL } from './api';
+
+/** Origin of the API (without the `/api/v1` suffix), used to resolve relative media URLs. */
+const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+
 /**
  * Bundled sample images used by the mock fixtures (DATA.md). Fixtures refer to
  * them as `mock:<key>` strings so they keep the same `string` shape as real
@@ -33,7 +38,10 @@ export function toImageSource(src: ImageLike): ImageSourcePropType | undefined {
       const key = src.slice(5) as MockImageKey;
       return MockImages[key];
     }
-    return { uri: src };
+    // Backend media URLs are stored relative to the API origin so they work on
+    // any host/IP; resolve them against the API base URL the app already uses.
+    const uri = src.startsWith('/') && !src.startsWith('//') ? `${API_ORIGIN}${src}` : src;
+    return { uri };
   }
   return src;
 }

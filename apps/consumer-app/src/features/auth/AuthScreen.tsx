@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../../../../shared/src/theme/colors';
 import { font } from '../../../../../shared/src/theme/typography';
 import { Button, Field, Input, KText, OTPInput, PhoneInput, TrustStrip } from '../../../../../shared/src/ui';
@@ -20,6 +21,7 @@ type Step = 'phone' | 'otp' | 'name';
  */
 export const AuthScreen: React.FC = () => {
   const { reset } = useAppNavigation();
+  const insets = useSafeAreaInsets();
   const requestOtp = useUserStore((s) => s.requestOtp);
   const verifyOtp = useUserStore((s) => s.verifyOtp);
   const updateMe = useUserStore((s) => s.updateMe);
@@ -104,7 +106,11 @@ export const AuthScreen: React.FC = () => {
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <LoginHero />
 
         {step === 'name' ? (

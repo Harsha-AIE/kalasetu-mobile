@@ -108,6 +108,8 @@ class ArtistProfile(APIModel):
     bio: Optional[str] = None
     quote: Optional[str] = None
     coverUrl: Optional[str] = None
+    awards: list[str] = []  # e.g. "National Handicraft Award 2018"
+    gstin: Optional[str] = None  # shown only to the artist and the admin, never public
     verification: Verification = Verification()
     payoutMethods: list[PayoutMethod] = []
     stats: ArtistStats = ArtistStats()
@@ -130,6 +132,8 @@ class ArtistProfileUpdate(APIModel):
     bio: Optional[str] = Field(default=None, max_length=600)
     quote: Optional[str] = Field(default=None, max_length=200)
     coverUrl: Optional[str] = None
+    awards: Optional[list[str]] = None
+    gstin: Optional[str] = Field(default=None, max_length=15)
 
 
 class Me(APIModel):

@@ -3,6 +3,8 @@
 Flow:
 - Uploading a section (PUT /checks/{check}) saves it as "uploaded" with its documents/details.
   The artist keeps a "Modify" option on every section until the admin desk starts reviewing.
+  A section's photo can be removed again (DELETE /checks/{check}/document): the section goes
+  back to "pending" and it is excluded from the "filled" count.
 - When every section is uploaded, the artist confirms (POST /confirm): every uploaded check
   becomes "submitted" and the profile moves to in_progress so the Verification Desk can review.
 - The admin desk locks the profile while it verifies (underReview=true): the artist cannot
@@ -155,6 +157,44 @@ async def upload_check(
         for key, value in base["checks"].items():
             updates[f"artistProfile.verification.checks.{key}"] = value
     await db.users.update_one({"_id": artist["_id"]}, {"$set": updates})
+    return await _fresh(db, artist)
+
+
+@router.delete("/checks/{check}/document", response_model=Verification, summary="Remove the photo from one section")
+async def remove_check_document(
+    check: VerificationCheckKey,
+    artist: dict = Depends(get_current_artist),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    """Clears the section's single photo and puts it back to "pending" so it can be uploaded again."""
+    verification = (artist.get("artistProfile") or {}).get("verification") or empty_verification()
+    if verification.get("status") == "verified":
+        raise conflict("You are already verified.", code="already_verified")
+    _require_unlocked(verification)
+    current = (verification.get("checks") or {}).get(check) or {}
+    if current.get("status") == "verified":
+        raise conflict("This check is already verified.", code="check_already_verified")
+    if check not in NEEDS_DOCUMENTS:
+        raise bad_request("This section has no photo to remove.", code="no_documents")
+    if not current.get("documents"):
+        # Nothing to remove: answer with the current state so a double tap is harmless.
+        return await _fresh(db, artist)
+
+    now = utcnow()
+    prefix = f"artistProfile.verification.checks.{check}"
+    await db.users.update_one(
+        {"_id": artist["_id"]},
+        {
+            "$set": {
+                f"{prefix}.status": "pending",
+                f"{prefix}.documents": [],
+                f"{prefix}.uploadedAt": None,
+                f"{prefix}.submittedAt": None,
+                f"{prefix}.verifiedAt": None,
+                "updatedAt": now,
+            }
+        },
+    )
     return await _fresh(db, artist)
 
 

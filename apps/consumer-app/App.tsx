@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Colors } from '../../shared/src/theme/colors';
 import { useKalaFonts } from '../../shared/src/theme/fonts';
@@ -23,6 +23,7 @@ import { TrackOrderScreen } from './src/features/orders/TrackOrderScreen';
 import { ReportDamageScreen } from './src/features/orders/ReportDamageScreen';
 import { RateReviewScreen } from './src/features/orders/RateReviewScreen';
 import { AccountScreen } from './src/features/account/AccountScreen';
+import { EditProfileScreen } from './src/features/account/EditProfileScreen';
 import { KalaShelfScreen } from './src/features/shelf/KalaShelfScreen';
 
 configureApi({
@@ -71,6 +72,8 @@ const AppContent: React.FC = () => {
         return <RateReviewScreen />;
       case 'Account':
         return <AccountScreen />;
+      case 'EditProfile':
+        return <EditProfileScreen />;
       case 'KalaShelf':
         return <KalaShelfScreen />;
       default:
@@ -81,7 +84,7 @@ const AppContent: React.FC = () => {
   const activeTab = TAB_FOR_SCREEN[currentScreen];
 
   return (
-    <SafeAreaView edges={['top']} style={styles.container}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={styles.screen}>{renderScreen()}</View>
       {activeTab ? <TabBar items={TAB_ITEMS} activeKey={activeTab} onSelect={switchTab} /> : null}
     </SafeAreaView>
@@ -111,7 +114,7 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <NavigationProvider initialScreen={isLoggedIn ? 'Home' : 'Login'}>
         <View style={styles.root}>
           <StatusBar style="dark" backgroundColor={Colors.cream} />

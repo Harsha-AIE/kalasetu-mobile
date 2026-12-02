@@ -280,6 +280,8 @@ export interface ArtistProfile {
   bio?: string | null;
   quote?: string | null;
   coverUrl?: string | null;
+  awards: string[];
+  gstin?: string | null;
   verification: Verification;
   payoutMethods: PayoutMethod[];
   stats: ArtistStats;
@@ -304,6 +306,8 @@ export type ArtistProfileUpdate = Partial<
     | 'bio'
     | 'quote'
     | 'coverUrl'
+    | 'awards'
+    | 'gstin'
   >
 >;
 
@@ -372,6 +376,7 @@ export interface ArtistPassport extends ArtistCard {
   bio?: string | null;
   quote?: string | null;
   coverUrl?: string | null;
+  awards: string[];
   verifiedAt?: ISODate | null;
 }
 

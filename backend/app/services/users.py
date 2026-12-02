@@ -181,6 +181,7 @@ def artist_passport(doc: dict) -> ArtistPassport:
         bio=p.get("bio"),
         quote=p.get("quote"),
         coverUrl=p.get("coverUrl"),
+        awards=p.get("awards") or [],
         verifiedAt=(p.get("verification") or {}).get("verifiedAt"),
     )
 

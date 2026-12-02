@@ -18,6 +18,9 @@ export interface CheckCardProps {
   bankLabel?: string | null;
   uploading?: boolean;
   onUpload?: () => void;
+  /** Remove the single uploaded photo and put the section back to "pending". */
+  onRemove?: () => void;
+  removing?: boolean;
   /** True while the admin desk is verifying: upload / change buttons are hidden. */
   locked?: boolean;
   /** Extra body (the video-call request). */
@@ -25,7 +28,7 @@ export interface CheckCardProps {
 }
 
 /** One A2 check: status, a plain reason it exists, and what to send. */
-export const CheckCard: React.FC<CheckCardProps> = ({ check, number, bankLabel, uploading, onUpload, locked, children }) => {
+export const CheckCard: React.FC<CheckCardProps> = ({ check, number, bankLabel, uploading, onUpload, onRemove, removing, locked, children }) => {
   const meta = CHECK_META[check.key];
   const badge = STATUS_BADGE[check.status];
   const done = check.status === 'verified';
@@ -81,14 +84,36 @@ export const CheckCard: React.FC<CheckCardProps> = ({ check, number, bankLabel, 
               </KText>
             </View>
           ) : null}
-          <Button
-            title={uploading ? t('verification.sending') : docs.length ? t('verification.replacePhoto') : t('verification.uploadPhoto')}
-            icon="camera"
-            variant={docs.length ? 'secondary' : 'primary'}
-            loading={uploading}
-            block
-            onPress={onUpload}
-          />
+          {docs.length ? (
+            <View style={styles.uploadRow}>
+              <Button
+                title={uploading ? t('verification.sending') : t('verification.replacePhoto')}
+                icon="camera"
+                variant="secondary"
+                loading={uploading}
+                disabled={removing}
+                style={styles.replaceBtn}
+                onPress={onUpload}
+              />
+              {onRemove ? (
+                <Button
+                  title={t('verification.removePhoto')}
+                  variant="danger"
+                  size="sm"
+                  loading={removing}
+                  disabled={uploading}
+                  onPress={onRemove}
+                />
+              ) : null}
+            </View>
+          ) : (
+            <Button
+              title={t('verification.uploadPhoto')}
+              icon="camera"
+              block
+              onPress={onUpload}
+            />
+          )}
         </View>
       ) : null}
 
@@ -115,5 +140,7 @@ const styles = StyleSheet.create({
   noteText: { ...font('sans', 500), fontSize: 14, lineHeight: 19, color: Colors.roseInk, flex: 1 },
   uploadBox: { gap: 10, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.line },
   docs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  uploadRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  replaceBtn: { flex: 1 },
   thumb: { width: 48, height: 48, borderRadius: Radius.sm, backgroundColor: Colors.creamDeep },
 });

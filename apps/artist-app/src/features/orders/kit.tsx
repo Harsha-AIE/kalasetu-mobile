@@ -212,19 +212,114 @@ const fromGallery = async (): Promise<ImagePicker.ImagePickerAsset | null> => {
   return res.canceled ? null : res.assets[0] ?? null;
 };
 
-/** Asks camera or gallery (web goes straight to the file picker). */
-export const pickPhoto = (): Promise<ImagePicker.ImagePickerAsset | null> => {
-  if (Platform.OS === 'web') return fromGallery();
+/**
+ * Web: the browser file picker is not a camera. Capture with getUserMedia so
+ * the "Take photo" option really uses the device camera on the web build too.
+ */
+const fromWebCamera = (): Promise<ImagePicker.ImagePickerAsset | null> =>
+  new Promise((resolve) => {
+    const mediaDevices = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!mediaDevices?.getUserMedia) {
+      resolve(null);
+      return;
+    }
+    const root = document.createElement('div');
+    root.style.cssText =
+      'position:fixed;inset:0;z-index:99999;background:#171310;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;';
+    const video = document.createElement('video');
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.style.cssText = 'width:100%;max-width:640px;border-radius:12px;background:#000;';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:12px;';
+    const capture = document.createElement('button');
+    capture.textContent = t('pickup.takePhoto');
+    capture.style.cssText =
+      'padding:12px 24px;border-radius:999px;border:0;background:#E0603C;color:#fff;font:600 16px sans-serif;';
+    const cancel = document.createElement('button');
+    cancel.textContent = t('common.cancel');
+    cancel.style.cssText =
+      'padding:12px 24px;border-radius:999px;border:1.5px solid #8a3d2a;background:transparent;color:#E0B49C;font:600 16px sans-serif;';
+    bar.append(capture, cancel);
+    root.append(video, bar);
+    document.body.appendChild(root);
+
+    let stream: MediaStream | null = null;
+    const cleanup = () => {
+      stream?.getTracks().forEach((track) => track.stop());
+      root.remove();
+    };
+
+    cancel.onclick = () => {
+      cleanup();
+      resolve(null);
+    };
+    capture.onclick = () => {
+      const width = video.videoWidth || 1280;
+      const height = video.videoHeight || 720;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')?.drawImage(video, 0, 0, width, height);
+      const uri = canvas.toDataURL('image/jpeg', 0.85);
+      cleanup();
+      resolve({ uri, width, height, type: 'image', mimeType: 'image/jpeg' });
+    };
+
+    mediaDevices
+      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .then((s) => {
+        stream = s;
+        video.srcObject = s;
+        video.play().catch(() => undefined);
+      })
+      .catch(() => {
+        cleanup();
+        resolve(null);
+      });
+  });
+
+/** Asks camera or gallery; on web the camera is a real getUserMedia capture. */
+export const pickPhoto = async (): Promise<ImagePicker.ImagePickerAsset | null> => {
+  if (Platform.OS === 'web') {
+    const mediaDevices = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (mediaDevices?.getUserMedia && typeof globalThis.confirm === 'function') {
+      return globalThis.confirm(t('pickup.useCameraPrompt')) ? fromWebCamera() : fromGallery();
+    }
+    return fromGallery();
+  }
   return new Promise((resolve) => {
+    // On Android the dismiss callback can fire around a button press; make sure
+    // picking "Take photo" is not cancelled before the camera returns.
+    let choseButton = false;
+    const finish = (value: ImagePicker.ImagePickerAsset | null) => resolve(value);
     Alert.alert(
       t('pickup.addPhotoTitle'),
       undefined,
       [
-        { text: t('pickup.takePhoto'), onPress: () => fromCamera().then(resolve, () => resolve(null)) },
-        { text: t('pickup.chooseGallery'), onPress: () => fromGallery().then(resolve, () => resolve(null)) },
-        { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(null) },
+        {
+          text: t('pickup.takePhoto'),
+          onPress: () => {
+            choseButton = true;
+            fromCamera().then(finish, () => finish(null));
+          },
+        },
+        {
+          text: t('pickup.chooseGallery'),
+          onPress: () => {
+            choseButton = true;
+            fromGallery().then(finish, () => finish(null));
+          },
+        },
+        { text: t('common.cancel'), style: 'cancel', onPress: () => finish(null) },
       ],
-      { cancelable: true, onDismiss: () => resolve(null) },
+      {
+        cancelable: true,
+        onDismiss: () => {
+          if (!choseButton) finish(null);
+        },
+      },
     );
   });
 };

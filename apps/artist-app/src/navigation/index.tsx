@@ -19,6 +19,8 @@ export type ArtistScreen =
   | 'HelpSupport'     // A11 Help and support     params: { orderId?: string; category?: string }
   | 'RateReview'      // A12 Reviews received
   | 'Profile'         // A13 Profile and payout details
+  | 'EditProfile'     // A2  Edit name, photo, bio, awards, GSTIN
+  | 'Portfolio'       // A9  Shareable public portfolio
   | 'StoryBuilder';   // A-SIG1 Kala Katha builder params: { chapter?: 'roots' | 'guru' | 'process' | 'signature' }
 
 export type ArtistTab = 'Dashboard' | 'UploadArtwork' | 'MyOrders' | 'EarningsPayouts' | 'Profile';

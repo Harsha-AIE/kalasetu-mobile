@@ -94,7 +94,12 @@ export const AccountScreen: React.FC = () => {
 
   return (
     <Screen header={<AppBar large title={t('account.title')} />} refreshing={refreshing} onRefresh={onRefresh}>
-      <ProfileCard me={me} artistsSupported={shelf?.artistsSupported ?? 0} isPatron={!!shelf?.isKalaPatron} />
+      <ProfileCard
+        me={me}
+        artistsSupported={shelf?.artistsSupported ?? 0}
+        isPatron={!!shelf?.isKalaPatron}
+        onPress={() => navigate('EditProfile')}
+      />
 
       <ShelfLinkCard subtitle={shelfSub} onPress={() => navigate('KalaShelf')} />
 

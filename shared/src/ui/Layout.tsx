@@ -15,6 +15,7 @@ import { font } from '../theme/typography';
 import { ImageLike, toImageSource } from '../utils/images';
 import { Icon } from './icons/Icon';
 import { KText } from './KText';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /* ---------------- Screen (cream canvas + 16px gutters) ---------------- */
 
@@ -33,6 +34,9 @@ export interface ScreenProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/** Base breathing room at the end of every page. */
+const SCREEN_BOTTOM_PAD = 32;
+
 export const Screen: React.FC<ScreenProps> = ({
   children,
   scroll = true,
@@ -43,25 +47,47 @@ export const Screen: React.FC<ScreenProps> = ({
   onRefresh,
   contentStyle,
   style,
-}) => (
-  <View style={[styles.screen, style]}>
-    {header ? <View style={padded ? styles.pad : null}>{header}</View> : null}
-    {scroll ? (
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[padded && styles.pad, styles.scrollContent, contentStyle]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={Colors.terracotta} /> : undefined}
-      >
-        {children}
-      </ScrollView>
-    ) : (
-      <View style={[{ flex: 1 }, padded && styles.pad, contentStyle]}>{children}</View>
-    )}
-    {footer}
-  </View>
-);
+}) => {
+  // The system navigation bar / gesture area is not padded by the app shell
+  // (the TabBar and StickyCTA pad themselves). Pages without either still need
+  // to clear it, so every page adds the live bottom inset here. The inset
+  // updates on rotation, fold, and navigation-mode changes.
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View style={[styles.screen, style]}>
+      {header ? <View style={padded ? styles.pad : null}>{header}</View> : null}
+      {scroll ? (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            padded && styles.pad,
+            styles.scrollContent,
+            contentStyle,
+            { paddingBottom: SCREEN_BOTTOM_PAD + insets.bottom },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={Colors.terracotta} /> : undefined}
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        <View
+          style={[
+            { flex: 1 },
+            padded && styles.pad,
+            contentStyle,
+            insets.bottom > 0 && { paddingBottom: insets.bottom },
+          ]}
+        >
+          {children}
+        </View>
+      )}
+      {footer}
+    </View>
+  );
+};
 
 /* ---------------- SectionHeader ("Newly verified artists · See all") ---------------- */
 

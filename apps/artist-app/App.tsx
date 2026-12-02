@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Colors } from '../../shared/src/theme/colors';
 import { useKalaFonts } from '../../shared/src/theme/fonts';
@@ -27,6 +27,8 @@ import { PayoutHistoryScreen } from './src/features/finance/PayoutHistoryScreen'
 import { HelpSupportScreen } from './src/features/support/HelpSupportScreen';
 import { RateReviewScreen } from './src/features/reviews/RateReviewScreen';
 import { ProfileScreen } from './src/features/profile/ProfileScreen';
+import { EditProfileScreen } from './src/features/profile/EditProfileScreen';
+import { PortfolioScreen } from './src/features/portfolio/PortfolioScreen';
 import { StoryBuilderScreen } from './src/features/story/StoryBuilderScreen';
 
 configureApi({
@@ -71,6 +73,10 @@ const AppContent: React.FC = () => {
         return <RateReviewScreen />;
       case 'Profile':
         return <ProfileScreen />;
+      case 'EditProfile':
+        return <EditProfileScreen />;
+      case 'Portfolio':
+        return <PortfolioScreen />;
       case 'StoryBuilder':
         return <StoryBuilderScreen />;
       default:
@@ -81,7 +87,7 @@ const AppContent: React.FC = () => {
   const activeTab = TAB_FOR_SCREEN[currentScreen];
 
   return (
-    <SafeAreaView edges={['top']} style={styles.container}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
       <View style={styles.screen}>{renderScreen()}</View>
       {activeTab ? <TabBar items={TAB_ITEMS} activeKey={activeTab} onSelect={switchTab} variant="artist" /> : null}
     </SafeAreaView>
@@ -119,7 +125,7 @@ export default function App() {
       : 'Verification';
 
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <NavigationProvider initialScreen={initialScreen} guard={guard}>
         <View style={styles.root}>
           <StatusBar style="dark" backgroundColor={Colors.cream} />

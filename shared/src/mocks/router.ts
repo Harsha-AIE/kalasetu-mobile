@@ -593,6 +593,26 @@ on('PUT', '/artist/verification/checks/:key', (m, body) => {
   state.artistVerification = v;
   return clone(v);
 });
+on('DELETE', '/artist/verification/checks/:key/document', (m) => {
+  const v = clone(state.artistVerification);
+  const c = v.checks.find((x) => x.key === m[1]);
+  if (!c) throw notFound('Check');
+  if (v.status === 'verified') throw new ApiError(409, 'already_verified', 'You are already verified.');
+  if (v.underReview) throw new ApiError(409, 'verification_locked', 'KalaSetu is reviewing your details. You can edit them again when the review finishes.');
+  if (c.status === 'verified') throw new ApiError(409, 'check_already_verified', 'This check is already verified.');
+  if (!['id_proof', 'bank', 'art_sample', 'address_proof'].includes(m[1])) {
+    throw new ApiError(400, 'no_documents', 'This section has no photo to remove.');
+  }
+  c.status = 'pending';
+  c.documents = [];
+  c.uploadedAt = null;
+  c.submittedAt = null;
+  c.verifiedAt = null;
+  v.uploadedChecks = v.checks.filter((x) => x.status === 'uploaded').length;
+  v.submittedChecks = v.checks.filter((x) => x.status === 'submitted' || x.status === 'verified').length;
+  state.artistVerification = v;
+  return clone(v);
+});
 on('POST', '/artist/verification/confirm', () => {
   const v = clone(state.artistVerification);
   if (v.status === 'verified') throw new ApiError(409, 'already_verified', 'You are already verified.');

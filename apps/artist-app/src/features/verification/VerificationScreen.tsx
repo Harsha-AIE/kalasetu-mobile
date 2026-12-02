@@ -51,6 +51,7 @@ export const VerificationScreen: React.FC = () => {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [profileExpanded, setProfileExpanded] = useState(true);
   const [busyKey, setBusyKey] = useState<VerificationCheckKey | null>(null);
+  const [removingKey, setRemovingKey] = useState<VerificationCheckKey | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -75,6 +76,20 @@ export const VerificationScreen: React.FC = () => {
       setActionError(errorText(err));
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  /** Remove the section's single photo: it goes back to "pending" and the filled count drops. */
+  const removeDocument = async (key: VerificationCheckKey) => {
+    setRemovingKey(key);
+    setActionError(null);
+    setNotice(null);
+    try {
+      setData(await artistApi.removeCheckDocument(key));
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
+      setRemovingKey(null);
     }
   };
 
@@ -121,6 +136,13 @@ export const VerificationScreen: React.FC = () => {
   const readyForPreview = checks.length === 5 && checks.every((c) => UPLOADED_STATES.includes(c.status));
   const confirmed = checks.length === 5 && checks.every((c) => REVIEWED_STATES.includes(c.status));
 
+  // Red line under the title: what is left, or that everything is uploaded but not verified yet.
+  const statusLine = !verification || verified
+    ? null
+    : readyForPreview
+      ? t('verification.statusUploadedNotVerified')
+      : t('verification.statusFillDetails');
+
   // The progress line stays pinned under the app bar while the artist scrolls to fill details.
   const showStickyProgress = !!verification && !verified && profileExpanded;
 
@@ -141,11 +163,17 @@ export const VerificationScreen: React.FC = () => {
       header={
         <>
           <AppBar title={t('verification.title')} onBack={canGoBack ? goBack : undefined} />
+          {statusLine ? (
+            <KText variant="label" color="roseInk" center style={styles.statusLine}>
+              {statusLine}
+            </KText>
+          ) : null}
+          {blocked ? <TrustStrip icon="lock" text={t('verification.uploadLocked')} style={styles.headerStrip} /> : null}
           {showStickyProgress ? (
             <View style={styles.stickyProgress}>
               <View style={styles.stickyRow}>
                 <KText variant="label" style={styles.stickyLabel}>
-                  {t('verification.progress', { done: uploadedSections, total: totalSections })}
+                  {t('verification.progressFilled', { done: uploadedSections, total: totalSections })}
                 </KText>
               </View>
               <ProgressBar value={uploadedSections / totalSections} color={Colors.forest} height={8} />
@@ -193,7 +221,6 @@ export const VerificationScreen: React.FC = () => {
           </>
         ) : (
           <>
-            {blocked ? <TrustStrip icon="lock" text={t('verification.uploadLocked')} style={styles.strip} /> : null}
             {locked ? <TrustStrip icon="lock" text={t('verification.lockedBody')} style={styles.strip} /> : null}
             {verification.infoRequest ? (
               <TrustStrip icon="message" text={t('verification.infoRequest', { message: verification.infoRequest })} style={styles.strip} />
@@ -251,10 +278,16 @@ export const VerificationScreen: React.FC = () => {
                         number={i + 1}
                         bankLabel={bankLabel}
                         uploading={busyKey === check.key}
+                        removing={removingKey === check.key}
                         locked={locked}
                         onUpload={
                           CHECK_META[check.key].uploadKind && !needsPayoutFirst && !locked
                             ? () => setSheetFor(check.key)
+                            : undefined
+                        }
+                        onRemove={
+                          CHECK_META[check.key].uploadKind && check.documents.length && !locked
+                            ? () => removeDocument(check.key)
                             : undefined
                         }
                       >
@@ -354,6 +387,8 @@ const styles = StyleSheet.create({
   summary: { gap: 6 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   stickyProgress: { paddingTop: 8, paddingBottom: 10, gap: 6 },
+  statusLine: { marginTop: 2, marginBottom: 2 },
+  headerStrip: { marginTop: 8 },
   stickyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   stickyLabel: { flex: 1 },
   strip: { marginTop: 10 },
