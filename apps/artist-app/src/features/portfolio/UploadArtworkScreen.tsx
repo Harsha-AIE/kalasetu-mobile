@@ -30,7 +30,6 @@ export const UploadArtworkScreen: React.FC = () => {
   const setStep = useUploadDraftStore((s) => s.setStep);
   const artworkId = useUploadDraftStore((s) => s.artworkId);
   const photos = useUploadDraftStore((s) => s.photos);
-  const settingsReady = useArtistSettingsStore((s) => !!s.settings && !!s.categories);
 
   const [loadingArtwork, setLoadingArtwork] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -44,10 +43,11 @@ export const UploadArtworkScreen: React.FC = () => {
   const requestedId: string | undefined = params?.artworkId;
   const requestedStep: 'photos' | 'details' | undefined = params?.step;
 
-  // Rates and categories for A5.
+  // Refresh rates and categories on every mount so admin changes (commission, GST,
+  // shipping) are picked up without the artist having to log out and back in.
   useEffect(() => {
-    if (!settingsReady) useArtistSettingsStore.getState().load();
-  }, [settingsReady]);
+    useArtistSettingsStore.getState().load();
+  }, []);
 
   // Open an existing artwork, or start fresh when the last one was already saved.
   useEffect(() => {

@@ -34,6 +34,15 @@ import { errorMessage, formatINR, joinMeta } from './components/format';
 const PAGE_SIZE = 20;
 const ANY = '__any__';
 
+/** The backend /public/artworks and /public/artists filters take a category id or slug,
+ *  but the app stores the display name. Resolve the stored value to the slug (falling back
+ *  to the raw value) so the filter actually matches instead of returning nothing. */
+function categoryRef(list: { name: string; slug: string; id: string }[], value: string | null): string | undefined {
+  if (!value) return undefined;
+  const hit = list.find((c) => c.name === value || c.slug === value || c.id === value);
+  return hit ? hit.slug : value;
+}
+
 type Results =
   | { kind: 'artworks'; items: ArtworkCard[]; total: number; page: number }
   | { kind: 'artists'; items: ArtistCard[]; total: number; page: number };
@@ -69,10 +78,13 @@ export const DiscoverScreen: React.FC = () => {
 
   const fetchPage = useCallback(
     async (page: number): Promise<Results> => {
+      const artForms = categories?.artForms ?? [];
+      const styles = categories?.styles ?? [];
       if (view === 'artworks') {
         const res = await publicApi.artworks({
           q: query || undefined,
-          artForm: filters.artForm ?? undefined,
+          artForm: categoryRef(artForms, filters.artForm),
+          style: categoryRef(styles, filters.style),
           maxPrice: filters.maxPrice ?? undefined,
           size: filters.size ?? undefined,
           region: filters.region ?? undefined,
@@ -84,14 +96,14 @@ export const DiscoverScreen: React.FC = () => {
       }
       const res = await publicApi.artists({
         q: query || undefined,
-        artForm: filters.artForm ?? undefined,
+        artForm: categoryRef(artForms, filters.artForm),
         sort: ARTIST_SORT_FOR_VIEW[view],
         page,
         pageSize: PAGE_SIZE,
       });
       return { kind: 'artists', items: res.items, total: res.total, page };
     },
-    [view, query, filters],
+    [view, query, filters, categories],
   );
 
   const load = useCallback(async () => {
@@ -140,6 +152,7 @@ export const DiscoverScreen: React.FC = () => {
     const parts = joinMeta(
       query,
       filters.artForm,
+      filters.style,
       filters.maxPrice ? t('discover.filterPriceUnder', { amount: formatINR(filters.maxPrice) }) : null,
       filters.size ? SIZE_LABEL[filters.size]() : null,
       filters.region,
@@ -160,6 +173,7 @@ export const DiscoverScreen: React.FC = () => {
 
   /* ---------- sheet options ---------- */
   const artForms = categories?.artForms ?? [];
+  const stylesList = categories?.styles ?? [];
   const sheetConfig = useMemo((): { title: string; options: SheetOption<string>[]; value: string | null } | null => {
     switch (sheet) {
       case 'artForm':
@@ -167,6 +181,12 @@ export const DiscoverScreen: React.FC = () => {
           title: t('discover.filterArtFormTitle'),
           options: [{ value: ANY, label: t('discover.anyOption') }, ...artForms.map((c) => ({ value: c.name, label: c.name, sublabel: c.region ?? undefined }))],
           value: filters.artForm ?? ANY,
+        };
+      case 'style':
+        return {
+          title: t('discover.filterStyleTitle'),
+          options: [{ value: ANY, label: t('discover.anyOption') }, ...stylesList.map((c) => ({ value: c.name, label: c.name }))],
+          value: filters.style ?? ANY,
         };
       case 'price':
         return {
@@ -203,7 +223,7 @@ export const DiscoverScreen: React.FC = () => {
       default:
         return null;
     }
-  }, [sheet, artForms, filters]);
+  }, [sheet, artForms, stylesList, filters]);
 
   const onPick = (v: string) => {
     const val = v === ANY ? null : v;
@@ -211,6 +231,8 @@ export const DiscoverScreen: React.FC = () => {
       switch (sheet) {
         case 'artForm':
           return { ...f, artForm: val };
+        case 'style':
+          return { ...f, style: val };
         case 'price':
           return { ...f, maxPrice: val ? Number(val) : null };
         case 'size':

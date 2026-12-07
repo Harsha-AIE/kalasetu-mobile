@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
-    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8081,http://localhost:19006"
+    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8081,http://localhost:19006,http://localhost:8082"
     PUBLIC_BASE_URL: str = ""
 
     ADMIN_BOOTSTRAP_NAME: str = "Super Admin"

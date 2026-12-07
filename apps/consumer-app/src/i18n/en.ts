@@ -123,6 +123,8 @@ export const en = {
     sortPopular: 'Most saved',
     filterArtForm: 'Art form',
     filterArtFormTitle: 'Choose an art form',
+    filterStyle: 'Style',
+    filterStyleTitle: 'Choose a style',
     filterSize: 'Size',
     filterSizeTitle: 'Choose a size',
     sizeSmall: 'Up to 18 in',

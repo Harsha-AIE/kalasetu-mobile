@@ -12,15 +12,16 @@ export type SizeFilter = 'upto_18' | '18_24' | 'over_24';
 
 export interface ArtworkFilters {
   artForm: string | null;
+  style: string | null;
   maxPrice: number | null;
   size: SizeFilter | null;
   region: string | null;
   sort: ArtworkSort;
 }
 
-export const EMPTY_FILTERS: ArtworkFilters = { artForm: null, maxPrice: null, size: null, region: null, sort: 'newest' };
+export const EMPTY_FILTERS: ArtworkFilters = { artForm: null, style: null, maxPrice: null, size: null, region: null, sort: 'newest' };
 
-export const hasFilters = (f: ArtworkFilters) => !!(f.artForm || f.maxPrice || f.size || f.region);
+export const hasFilters = (f: ArtworkFilters) => !!(f.artForm || f.style || f.maxPrice || f.size || f.region);
 
 export const SIZE_LABEL: Record<SizeFilter, () => string> = {
   upto_18: () => t('discover.sizeSmall'),
@@ -57,7 +58,7 @@ export const DiscoverTabs: React.FC<{ value: DiscoverView; onChange: (v: Discove
 
 /* ---------------- Filter chips ---------------- */
 
-export type FilterSheet = 'artForm' | 'price' | 'size' | 'region' | 'sort';
+export type FilterSheet = 'artForm' | 'style' | 'price' | 'size' | 'region' | 'sort';
 
 interface FilterChipsProps {
   filters: ArtworkFilters;
@@ -87,6 +88,7 @@ export const FilterChips: React.FC<FilterChipsProps> = ({ filters, onOpen, onRem
       {chip('artForm', filters.artForm, t('discover.filterArtForm'), 'artForm')}
       {artFormOnly ? null : (
         <>
+          {chip('style', filters.style, t('discover.filterStyle'), 'style')}
           {chip(
             'maxPrice',
             filters.maxPrice ? t('discover.filterPriceUnder', { amount: formatINR(filters.maxPrice) }) : null,
