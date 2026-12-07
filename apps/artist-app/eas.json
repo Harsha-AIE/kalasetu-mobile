@@ -1,34 +1,15 @@
 {
-  "cli": {
-    "version": ">= 20.0.0",
-    "appVersionSource": "local"
-  },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://kalasetu-api.srish.site",
-        "EXPO_PUBLIC_USE_MOCKS": "0"
       }
     },
-    "preview-mocks": {
-      "extends": "preview",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://kalasetu-api.srish.site",
-        "EXPO_PUBLIC_USE_MOCKS": "1"
-      }
-    },
-    "production": {
-      "android": {
-        "buildType": "app-bundle"
-      },
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://kalasetu-api.srish.site",
-        "EXPO_PUBLIC_USE_MOCKS": "0"
-      }
-    }
+    "production": {}
   }
 }

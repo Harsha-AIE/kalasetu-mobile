@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "1ea6d0ba-dfa7-4919-9c56-47a25491923b"
+      }
+    },
+    "android": {
+      "package": "com.harsha14.kalasetuworkspace"
+    }
+  }
+}
